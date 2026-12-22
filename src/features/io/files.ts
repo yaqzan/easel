@@ -41,11 +41,11 @@ export async function pickFiles(multiple: boolean): Promise<Picked[]> {
 }
 
 export const KIND: Record<FileFormat, [label: string, mime: string]> = {
-  psd: ['PSD document', 'image/vnd.adobe.photoshop'], psb: ['Large PSD document', 'image/vnd.adobe.photoshop'], png: ['PNG', 'image/png'], jpg: ['JPG', 'image/jpeg'], webp: ['WebP', 'image/webp'], avif: ['AVIF', 'image/avif'],
+  psd: ['PSD document', 'image/vnd.adobe.photoshop'], psb: ['Large PSD document', 'image/vnd.adobe.photoshop'], png: ['PNG', 'image/png'], jpg: ['JPG', 'image/jpeg'], webp: ['WebP', 'image/webp'],
 };
 /** null = cancelled, 'download' = this browser can't write files, so hand the user a download instead. */
 export async function pickSave(suggestedName: string, format: FileFormat): Promise<FileSystemFileHandle | 'download' | null> {
-  const [description, mime] = KIND[format], exts = format === 'jpg' ? ['jpg', 'jpeg'] : [format];
+  const [description, mime] = KIND[format], exts = format === 'psd' ? ['psd', 'psb'] : format === 'jpg' ? ['jpg', 'jpeg'] : [format];
   if (!pickers) return 'download';
   try { return await window.showSaveFilePicker({ suggestedName, id: 'easel', types: [{ description, accept: { [mime]: exts.map(e => `.${e}` as const) } }] }); }
   catch (e) { if (aborted(e)) return null; throw e; }

@@ -1,13 +1,12 @@
 import type { DocumentInfo, FileFormat, Hooks, Receipt, SaveRequest, Verdict } from '../../public/embed';
-import { notify } from './state';
 
 /**
  * The gates between Easel and whatever it is plugged into. Hooks come from easel.config.js (the host's rules)
- * and from an app that embeds Easel (app/embed.ts), in that order. Every file that leaves goes through
+ * and from an app that embeds Easel (app/embed.ts), plugged in in that order. Every file that leaves goes through
  * judge() and then offer(); features/io is the only caller.
  */
 export type { DocumentInfo, FileFormat, Hooks, SaveRequest };
-const FORMATS: readonly FileFormat[] = ['psd', 'psb', 'png', 'jpg', 'webp', 'avif'];
+const FORMATS: readonly FileFormat[] = ['psd', 'psb', 'png', 'jpg', 'webp'];
 const hooks: Hooks[] = [];
 export const plug = (h: Hooks): void => { hooks.push(h); };
 /** Somebody takes finished files, so there may be no need for a place on disk. */
@@ -28,20 +27,19 @@ export interface Approved extends SaveRequest { quality?: number }
 /** A name always ends the way its format does. */
 export const named = (name: string, format: FileFormat): string => (format === 'jpg' && /\.jpe?g$/i.test(name) ? name : `${name.replace(/\.(psd|psb|png|jpe?g|jfif|webp|avif|gif|bmp|svg|ico)$/i, '') || 'Untitled'}.${format}`);
 
-/** Put a save past every rule. Null when one refused; the user has been told why. */
-export async function judge(request: SaveRequest): Promise<Approved | null> {
+const known = (f: string) => { if (!FORMATS.includes(f as FileFormat)) throw new Error(`"${f}" is not a format Easel writes.`); };
+/** Put a save past every rule. A string when one refused: the reason, for people. The host's own rules come last, so nobody can change what they approved. */
+export async function judge(request: SaveRequest): Promise<Approved | string> {
+  known(request.format);
   let r: Approved = request;
-  for (const h of hooks) {
+  for (const h of [...hooks].reverse()) {
     if (!h.beforeSave) continue;
     let v: Verdict;
     try {
       v = await ask(30, () => h.beforeSave!({ ...r }));
-      if (v && typeof v === 'object' && v.format && !FORMATS.includes(v.format)) throw new Error(`"${v.format}" is not a format Easel writes.`);
-    } catch (e) { console.error('beforeSave', e); notify(`Nothing was saved, because it could not be checked. ${(e as Error).message}`, 'error'); return null; }
-    if (v === false || typeof v === 'string' || (v && typeof v === 'object' && v.allow === false)) {
-      notify((typeof v === 'string' ? v : v && v.message) || 'Saving this is not allowed here.', 'error');
-      return null;
-    }
+      if (v && typeof v === 'object' && v.format) known(v.format);
+    } catch (e) { console.error('beforeSave', e); return `Nothing was saved, because it could not be checked. ${(e as Error).message}`; }
+    if (v === false || typeof v === 'string' || (v && typeof v === 'object' && v.allow === false)) return (typeof v === 'string' ? v : v && v.message) || 'Saving this is not allowed here.';
     if (v && typeof v === 'object') { const format = v.format ?? r.format; r = { ...r, format, name: named(v.name ?? r.name, format), quality: v.quality ?? r.quality }; }
   }
   return r;
@@ -51,7 +49,7 @@ export async function offer({ quality: _, ...r }: Approved, data: Blob): Promise
   for (const h of hooks) {
     if (!h.save) continue;
     const v: Receipt = await ask(600, () => h.save!({ ...r, data }));
-    if (v !== false) return typeof v === 'string' ? v : `Saved ${r.name}`;
+    if (v !== false) return typeof v === 'string' && v ? v : `Saved ${r.name}.`;
   }
   return false;
 }

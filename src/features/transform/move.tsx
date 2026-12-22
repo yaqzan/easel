@@ -14,7 +14,7 @@ import { notify, persisted, showExtras } from '../../app/state';
 import { borrowed, modal, registerTool, type ToolEvent } from '../../app/tools';
 import { xform } from '../../app/view';
 import { corners, translation, type Rect } from '../../core/geom';
-import { activeLayer, activeLayers, cloneLayer, rasterLayer, setImage, walk, type Doc, type Layer, type RasterLayer } from '../../core/model';
+import { activeLayer, activeLayers, cloneLayer, locate, rasterLayer, setImage, walk, type Doc, type Layer, type RasterLayer } from '../../core/model';
 import { Btn, Check, Sel } from '../../ui/kit';
 import { openMenu } from '../../ui/Menu';
 import { isBackground } from '../layers/ops';
@@ -97,7 +97,14 @@ function moveFloat(d: Doc, l: RasterLayer, f: Float): Load {
 
 interface Drag { s: Session; from: ToolEvent; what: Load; t: Targets; dx: number; dy: number; hits: Hit[]; last: ToolEvent; queued: boolean; live: boolean }
 /** Why the thing just pressed can't move. Said only if it is dragged: a click to select it is fine. */
-let refusal: { why: string; from: ToolEvent } | null = null;
+let refusal: string | null = null;
+/** Where the button went down, until it moves; and what to do if it never does. */
+let press: ToolEvent | null = null, click: (() => void) | null = null;
+/** Is the layer, or a group it is in, selected? */
+function selected(d: Doc, l: Layer): boolean {
+  for (let at = locate(d, l.id); at; at = at.parent && locate(d, at.parent.id)) if (d.active.includes(at.layer.id)) return true;
+  return false;
+}
 let drag: Drag | null = null, forward: ReturnType<typeof beginFrom> = null;
 
 function step(d: Drag): void {
@@ -119,7 +126,7 @@ function step(d: Drag): void {
   d.dx = dx; d.dy = dy;
   d.s.preview(d.what.at(dx, dy, false));
 }
-const drop = () => { drag?.s.preview(null); drag = null; refusal = null; };
+const drop = () => { drag?.s.preview(null); drag = null; refusal = null; press = click = null; };
 
 const ALIGN: [CommandId, string][] = [['layer.alignLeft', alignLeft], ['layer.alignCenterH', alignH], ['layer.alignRight', alignRight], ['layer.alignTop', alignTop], ['layer.alignCenterV', alignV], ['layer.alignBottom', alignBottom], ['layer.distributeH', distH], ['layer.distributeV', distV]];
 const Options = () => <>
@@ -149,21 +156,30 @@ registerTool({
     }
     if (box(s) && (forward = beginFrom(e, s))) return;
     const d = s.committed.peek();
-    // Ctrl flips auto-select, unless Ctrl is what brought the move tool up in the first place.
-    const auto = autoSelect.peek() !== (e.ctrl && borrowed.peek() !== 'move');
-    if (auto && !s.quickMask.peek() && (!d.selection || e.ctrl)) {
-      const hit = pickLayer(d, e.x, e.y, pickKind.peek() === 'group');
-      if (!hit) return;
-      if (e.shift) s.setActive(d.active.includes(hit.id) ? d.active.filter(i => i !== hit.id) : [...d.active, hit.id]);
-      else if (!d.active.includes(hit.id)) s.setActive([hit.id]);
+    // Ctrl flips auto-select, unless Ctrl is what brought the move tool up. Selected pixels belong to the active layer, so there it takes a real Ctrl+click.
+    const flip = e.ctrl && borrowed.peek() !== 'move', auto = d.selection ? flip : autoSelect.peek() !== flip;
+    click = null;
+    if (auto && !s.quickMask.peek()) {
+      const hit = pickLayer(d, e.x, e.y, pickKind.peek() === 'group'), locked = hit ? null : layersAt(d, e.x, e.y)[0];
+      const on = (ids: readonly number[]) => () => s.setActive(ids);
+      if (!hit) {
+        // Nothing here can move. A drag still moves what is selected; only a click selects what is here.
+        if (!d.active.length && locked) s.setActive([locked.id]);
+        else if (locked && !e.shift && !e.alt) click = on([locked.id]);
+      } else if (selected(d, hit)) {
+        // Part of the selection already: a drag takes all of it along, a click narrows it down.
+        if (e.shift) { if (d.active.includes(hit.id)) click = on(d.active.filter(i => i !== hit.id)); }
+        else if (d.active.length > 1 || d.active[0] !== hit.id) click = on([hit.id]);
+      } else s.setActive(e.shift ? [...d.active, hit.id] : [hit.id]);
     }
+    press = e;
     const what = load(s, e.alt);
-    if (typeof what === 'string') { refusal = { why: what, from: e }; return; }
+    if (typeof what === 'string') { refusal = what; return; }
     drag = { s, from: e, what, t: targets(s.committed.peek(), xform(s.view.peek()).scale, what.skip), dx: 0, dy: 0, hits: [], last: e, queued: false, live: false };
   },
   move(e, s) {
     if (forward) { forward.move(e, s); return; }
-    if (refusal && Math.hypot(e.sx - refusal.from.sx, e.sy - refusal.from.sy) >= 3) { notify(refusal.why); refusal = null; }
+    if (press && Math.hypot(e.sx - press.sx, e.sy - press.sy) >= 3) { press = click = null; if (refusal) notify(refusal); refusal = null; }
     const d = drag;
     if (!d) return;
     d.last = e;
@@ -172,13 +188,12 @@ registerTool({
   },
   up(e, s) {
     if (forward) { forward.up(e, s); forward = null; return; }
-    refusal = null;
-    const d = drag;
-    if (!d) return;
+    const d = drag, then = click;
+    if (!d) { drop(); then?.(); return; }
     d.last = e; step(d);
     const next = d.live && (d.dx || d.dy) ? d.what.at(d.dx, d.dy, true) : null;
     drop();
-    if (next) s.commit(d.what.label, next);
+    if (next) s.commit(d.what.label, next); else if (!d.live) then?.();
   },
   cancel(s) { if (forward) { forward.cancel(s); forward = null; } drop(); },
   deactivate: drop,
@@ -196,9 +211,9 @@ registerTool({
     return true;
   },
   overlay(g, v, s) {
-    // What is selected, unless a pixel selection already shows its own outline.
+    // What is selected, unless a pixel selection already shows its own outline. Not for a Ctrl that may just be the start of Ctrl+S.
     const d = s.doc.peek();
-    if (showExtras.peek() && !modal.peek() && !d.selection && !s.quickMask.peek()) stitch(g, v, d, activeLayers(d));
+    if (showExtras.peek() && !modal.peek() && !d.selection && !s.quickMask.peek() && (drag?.live || borrowed.peek() !== 'move')) stitch(g, v, d, activeLayers(d), !!drag?.live);
     const b = drag?.live ? null : box(s);
     if (b) {
       const q = corners(b).map(p => v.toScreen(p.x, p.y));

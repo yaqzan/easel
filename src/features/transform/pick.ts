@@ -8,7 +8,7 @@ function shown(l: Layer, x: number, y: number): number {
   return k * l.opacity * (l.kind === 'group' ? Math.max(0, ...l.children.map(c => shown(c, x, y))) : l.image.at(x, y, 3));
 }
 /** Faint pixels (the rim of a soft shadow) don't count, or they would steal every click. */
-const SOLID = 25;
+export const SOLID = 25;
 /** Visible layers with pixels at a point, topmost first. Groups count as their layers. */
 export function layersAt(d: Doc, px: number, py: number, locked = true): Layer[] {
   const x = Math.floor(px), y = Math.floor(py), out: Layer[] = [];
@@ -23,9 +23,9 @@ export function layersAt(d: Doc, px: number, py: number, locked = true): Layer[]
   go(d.layers);
   return out;
 }
-/** Topmost layer at a point; locked layers are looked through unless there is nothing else. `group` returns its outermost group. */
+/** Topmost layer at a point that can be moved; locked ones are looked through. `group` returns its outermost group. */
 export function pickLayer(d: Doc, px: number, py: number, group = false): Layer | null {
-  let hit: Layer | null = layersAt(d, px, py, false)[0] ?? layersAt(d, px, py)[0] ?? null;
+  let hit: Layer | null = layersAt(d, px, py, false)[0] ?? null;
   if (group) for (let p = hit && locate(d, hit.id)!.parent; p; p = locate(d, p.id)!.parent) hit = p;
   return hit;
 }

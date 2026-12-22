@@ -8,7 +8,7 @@ It works on its own, or as the editor inside another app: the app feeds files in
 can put rules on everything that leaves.
 
 - [Run it](#run-it)
-- [Use Easel in your own app](#use-easel-in-your-own-app): a working editor in 10 lines
+- [Use Easel in your own app](#use-easel-in-your-own-app): a working editor on one page
   - [Feeding files in](#feeding-files-in)
   - [Getting files back](#getting-files-back)
   - [Rules on saving](#rules-on-saving)
@@ -25,7 +25,7 @@ npm run dev      # http://127.0.0.1:5179
 npm run build    # static files in dist/
 ```
 
-To host it, serve `dist/` as static files. `ops/` has an example Caddy config with a strict security policy, an
+To host it, serve `dist/` as static files, at any address or in a subfolder of your site. `ops/` has an example Caddy config with a strict security policy, an
 example Cloudflare tunnel config and a Windows watchdog.
 
 The mouse wheel zooms where the pointer is. With the Move tool, clicking any part of the picture selects its
@@ -51,23 +51,28 @@ and nothing to install.
 
   const easel = await mountEasel(document.querySelector('#editor'), {
     beforeSave: file => (file.width > 4000 ? 'Keep it under 4000 px wide.' : true),
-    save: async file => { await fetch(`/files/${file.documentId}`, { method: 'PUT', body: file.data }); },
+    save: async file => {
+      if (file.reason !== 'save') return false;          // copies and exports are the user's own
+      const r = await fetch(`/files/${file.documentId}`, { method: 'PUT', body: file.data });
+      if (!r.ok) throw new Error(`the server answered ${r.status}`);
+    },
   });
 
-  const blob = await (await fetch('/files/42')).blob();
-  await easel.open({ id: '42', name: 'poster.psd', data: blob });
+  const r = await fetch('/files/42');
+  await easel.open({ id: '42', name: 'poster.psd', data: await r.blob() });
 </script>
 ```
 
-That is a complete integration: file 42 opens in the editor, Ctrl+S checks the rule and puts the result back.
+That is a complete integration: file 42 opens in the editor, Ctrl+S checks the rule and puts the result back, and
+if the server turns it down the user is told and the document stays unsaved.
 
 Two things to know first:
 
 - **Load `embed.js` from the same place as Easel**, so the two always match. It finds Easel next to itself; `src`
   in the options points somewhere else.
-- **Easel's server decides who may embed it**, through `frame-ancestors` in its security policy. Add your app's
-  origin there (`ops/easel.example.caddy` shows where). `mountEasel` fails with a clear message after 20 seconds
-  if it isn't allowed.
+- **If Easel is on another address than your app, its server has to send two headers.** `Access-Control-Allow-Origin: *`
+  on `embed.js`, so your page can load it; and a `frame-ancestors` policy that lists your app, so the browser lets it
+  be embedded. `ops/easel.example.caddy` has both. Putting `dist/` in a folder next to your app avoids this.
 
 [`examples/host.html`](examples/host.html) is a small picture library built this way, with rules you can switch on
 and off. Run `npm run dev` and open http://localhost:5179/examples/host.html.
@@ -99,7 +104,7 @@ Give Easel a `save` hook and finished files go to your app instead of the user's
 
 ```js
 save: async file => {
-  if (file.reason === 'export') return false;            // exports are the user's own: let Easel download them
+  if (file.reason !== 'save') return false;              // copies and exports: let Easel give them to the user
 
   const r = await fetch(`/files/${file.documentId}`, { method: 'PUT', body: file.data });
   if (!r.ok) throw new Error(`the server answered ${r.status}`);   // stays unsaved, the user sees this
@@ -109,14 +114,17 @@ save: async file => {
 
 | You return | What happens |
 | --- | --- |
-| nothing, or `true` | It is stored. The document counts as saved. |
+| nothing, `true`, or anything else not listed here | It is stored. The document counts as saved. |
 | a string | The same, and the user sees that sentence. |
-| `false` | Not yours. Easel saves it the normal way: over the opened file, or wherever the user picks. |
+| `false` | Not yours. Easel saves it the normal way: over the file the user opened, or wherever they pick. |
 | throw an error | It was not stored. The document stays unsaved and the user sees the message. No answer in 10 minutes counts as this. |
 
-Which file you get: a PNG, JPG or WebP comes back in its own format while it is still a plain picture. Once it has
-layers, masks or styles it comes back as a PSD, because anything else would lose them. To always get one format,
-ask for it in `beforeSave`.
+**Look at `reason` before you overwrite anything.** Save As and exports carry the same `documentId` as the original,
+but they are copies: an export of a layered PSD is a flat picture.
+
+**Which file you get:** a PNG, JPG or WebP comes back in its own format while it is still a plain picture. Once it has
+layers, masks or styles it comes back as a PSD, because anything else would lose them. Everything else Easel opens
+(GIF, AVIF, BMP, SVG, ICO) also comes back as a PSD. So store `file.name` with the bytes: its ending can change.
 
 Your app can also fetch the result whenever it likes, without the user saving:
 
@@ -135,7 +143,7 @@ beforeSave: async file => {
   if (file.lost.length) return { allow: false, message: 'This would damage the original.' };
   if (!(await userMayEdit(file.documentId))) return false;                         // refuse
   if (file.meta?.album === 'Web') return { format: 'webp', quality: 80 };          // allow, but as WebP
-  return { name: `${file.meta.album}-${file.name}` };                              // allow, under another name
+  if (file.meta?.album) return { name: `${file.meta.album}-${file.documentId}` };  // allow, under another name
 }
 ```
 
@@ -148,18 +156,22 @@ beforeSave: async file => {
 | `{ allow: false, message }` | Refused, with your message. |
 | throw an error, or no answer in 30 seconds | Refused. A rule that can't be checked never lets a file through. |
 
+A new name or format never replaces the file the user opened: Easel asks where the new one should go. Build names from
+things that stay the same, as above; adding to `file.name` would add again on every save.
+
+**Asking for `png`, `jpg` or `webp` makes a flat copy.** If the document has layers, they stay in the editor and the
+document still counts as unsaved, so nobody closes it thinking the layers are stored.
+
 What a rule can look at:
 
 | Field | |
 | --- | --- |
-| `documentId`, `meta` | What you passed to `open()`. Documents the user opened themselves have a made-up id. |
-| `reason` | `'save'`, `'saveAs'`, `'export'` or `'read'` |
-| `name`, `format` | What Easel is about to write: `psd`, `psb`, `png`, `jpg`, `webp` or `avif` |
+| `documentId`, `meta` | What you passed to `open()`. A document the user opened inside Easel has a made-up, unique id and no `meta`. |
+| `reason` | `'save'`, `'saveAs'` (a copy), `'export'` (Export As, Quick Export) or `'read'` (your own call) |
+| `name`, `format` | What Easel is about to write: `psd`, `psb`, `png`, `jpg` or `webp` |
 | `width`, `height` | Pixels of the file being written |
 | `layers` | How many layers the document has |
 | `lost` | Sentences about things the opened file had that this save can't keep (say, 16-bit colour) |
-
-Forcing `png`, `jpg`, `webp` or `avif` flattens the file that is written, not the document on screen.
 
 ### Following along
 
@@ -167,20 +179,26 @@ Forcing `png`, `jpg`, `webp` or `avif` flattens the file that is written, not th
 onChange: docs => { publishButton.disabled = docs.some(d => d.dirty); }
 ```
 
-`onChange` gets the list of open documents whenever one is opened, closed, renamed, edited, saved or brought
+`onChange` gets the list of open documents after every edit, and whenever one is opened, saved, closed or brought
 forward. The rest is there when you need it:
 
 ```js
-await easel.save('42');                      // as if the user pressed Ctrl+S; false if refused or cancelled
+await easel.save('42');                      // as if the user pressed Ctrl+S
 await easel.close('42');                     // asks about unsaved changes; false if the user kept it open
 await easel.close('42', { force: true });    // doesn't ask
 await easel.documents();                     // the same list onChange gets
 easel.destroy();                             // takes Easel out of the page; unsaved work is gone
 ```
 
-Calls run one at a time, in order, and wait while the user is in a dialog. Text or a transform in progress is
-applied first. The one thing you can't do is call Easel **from inside a hook** and wait for it, since that save is
-waiting for you: such calls (except `documents()`) reject straight away.
+`save()` resolves to false if it was refused or cancelled. With nothing to save it resolves to true and your hooks
+aren't asked; use `read()` to get the file anyway.
+
+Calls run one at a time, in order. They wait while the user is in a dialog or in the middle of a brush stroke, and
+apply text or a transform in progress first. The one thing that can't work is waiting for such a call **inside a
+hook**: the call waits for the hook, and the hook for the call, until time runs out. (`documents()` is fine.)
+
+If the frame reloads, or your page moves it to another place, Easel starts empty but keeps your hooks. Calls that were
+still waiting reject.
 
 ## Rules for your own copy
 
@@ -190,13 +208,12 @@ in `public/` to have `npm run build` include it.
 
 ```js
 export default {
-  // Only finished pictures leave this copy.
-  beforeSave: file => (['psd', 'psb'].includes(file.format) ? { format: 'png' } : true),
+  beforeSave: file => (file.width * file.height > 50e6 ? 'Keep pictures under 50 megapixels.' : true),
 
   // Store on this server instead of the user's disk.
   save: async file => {
-    if (file.reason === 'export') return false;
-    const r = await fetch(`/files/${encodeURIComponent(file.name)}`, { method: 'PUT', body: file.data });
+    if (file.reason !== 'save') return false;
+    const r = await fetch(`/files/${encodeURIComponent(file.documentId)}`, { method: 'PUT', body: file.data });
     if (!r.ok) throw new Error(`the server answered ${r.status}`);
   },
 
@@ -208,17 +225,23 @@ export default {
 };
 ```
 
-- If the file is missing or has a mistake in it, Easel shows the problem and does not start, so a typo can't
-  switch your rules off.
-- When Easel is also embedded, both sets of hooks apply. The ones here go first, and either can refuse. For
-  `save`, the first one that doesn't return `false` gets the file.
+- If the file is missing, broken, or has a setting Easel doesn't know (`beforesave`), Easel shows the problem and does
+  not start, so a typo can't switch your rules off.
+- When Easel is also embedded, both sets of hooks apply and either can refuse. For `beforeSave` the rules here come
+  last, so an embedding app can't undo them. For `save` the one here is asked first, and the first that doesn't return
+  `false` gets the file.
 - The example security policy only lets Easel talk to its own server. For another one, add it to `connect-src`.
 
 ## Reference
 
 The exact contract, with a comment on every field, is [`public/embed.d.ts`](public/embed.d.ts). It is served next to
-`embed.js`, and Easel itself is compiled against it. For editor help in a TypeScript or checked-JavaScript app, copy
-it next to your code.
+`embed.js`, and Easel itself is compiled against it. In TypeScript, copy it next to your code and load the script like
+this (`meta` is `unknown`, so cast it in your hooks):
+
+```ts
+const url = 'https://your-easel.example/embed.js';
+const { mountEasel } = await import(/* @vite-ignore */ url) as typeof import('./embed');
+```
 
 | `mountEasel(element, options)` | |
 | --- | --- |
@@ -233,13 +256,13 @@ it next to your code.
 | `open({ data, name, id?, meta? })` | Open a document. Resolves to its description. |
 | `place({ data, name }, documentId?)` | Add a picture as a layer, centred and shrunk to fit. |
 | `read({ documentId?, format?, quality? })` | The document as `{ name, format, data }`. PSD unless you say otherwise. |
-| `save(documentId?)` | Start a save, as Ctrl+S would. Resolves to whether it happened. |
-| `close(documentId?, { force? })` | Close a document. Resolves to whether it happened. |
+| `save(documentId?)` | Start a save, as Ctrl+S would. Resolves to false if it was refused or cancelled. |
+| `close(documentId?, { force? })` | Close a document. Resolves to false if the user kept it open. |
 | `documents()` | `[{ id, name, width, height, dirty, active, meta }]` |
 | `iframe`, `destroy()` | The frame itself, and taking it away. |
 
 Without a `documentId`, a call goes to the document on screen. Every call returns a promise, and rejects with a
-readable message when something is wrong.
+readable message when something is wrong; a refused `read()` rejects with the rule's own sentence.
 
 ## Who may embed it, and what the hooks don't cover
 

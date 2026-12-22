@@ -1,13 +1,13 @@
 /** Easel's public contract: what goes in, what comes out, and the rules in between. Used by the app itself too. */
 
-export type FileFormat = 'psd' | 'psb' | 'png' | 'jpg' | 'webp' | 'avif';
+export type FileFormat = 'psd' | 'psb' | 'png' | 'jpg' | 'webp';
 
 export interface OpenInput {
   /** The file's bytes: PSD, PSB, PNG, JPG, WebP, GIF, AVIF, BMP, SVG or ICO. */
   data: Blob | ArrayBuffer | ArrayBufferView;
   /** File name with its extension. Shown on the tab, and Save keeps the format when it can. */
   name: string;
-  /** Your own id for this document. Comes back on every save. Made up if left out. */
+  /** Your own id for this document. Comes back on every save. A made-up, unique one if left out. */
   id?: string;
   /** Anything of yours that structured clone can copy. Comes back on every save. */
   meta?: unknown;
@@ -30,7 +30,7 @@ export interface SaveRequest {
   /** Suggested file name, with extension. */
   name: string;
   format: FileFormat;
-  /** save: Ctrl+S. saveAs: Save As. export: Export As and Quick Export. read: your own call to read(). */
+  /** save: Ctrl+S. saveAs: Save As, a copy. export: Export As and Quick Export. read: your own call to read(). All carry the same documentId. */
   reason: 'save' | 'saveAs' | 'export' | 'read';
   /** Pixels of the file being written (an export may be scaled). */
   width: number;
@@ -41,7 +41,7 @@ export interface SaveRequest {
   lost: string[];
   meta: unknown;
 }
-/** Quality is 1 to 100, for jpg, webp and avif. */
+/** Quality is 1 to 100, for jpg and webp. */
 export interface Changes { name?: string; format?: FileFormat; quality?: number }
 /**
  * Answer of beforeSave. Nothing or true: go ahead. false: refuse. A string: refuse, and show that sentence.
@@ -56,7 +56,7 @@ export interface Hooks {
   beforeSave?(request: SaveRequest): Verdict | Promise<Verdict>;
   /** Gets the finished file instead of the user's disk. Throwing keeps the document unsaved and shows the error. */
   save?(output: SaveRequest & { data: Blob }): Receipt | Promise<Receipt>;
-  /** A document was opened, closed, renamed, edited, saved or brought forward. */
+  /** After every change to an open document, and when one is opened, saved, closed or brought forward. */
   onChange?(documents: DocumentInfo[]): void;
 }
 
@@ -67,14 +67,14 @@ export interface EaselApi {
   place(input: Pick<OpenInput, 'data' | 'name'>, documentId?: string): Promise<DocumentInfo>;
   /** The document as a file, without saving it. PSD unless told otherwise. beforeSave still applies. */
   read(options?: { documentId?: string; format?: FileFormat; quality?: number }): Promise<{ name: string; format: FileFormat; data: Blob }>;
-  /** Same as the user pressing Ctrl+S. False if it was refused or cancelled. */
+  /** Same as the user pressing Ctrl+S. False if it was refused or cancelled; true without asking any hook if there was nothing to save. */
   save(documentId?: string): Promise<boolean>;
   /** Close a document. Asks about unsaved changes unless `force`. False if the user kept it open. */
   close(documentId?: string, options?: { force?: boolean }): Promise<boolean>;
   documents(): Promise<DocumentInfo[]>;
 }
 
-/** Shape of easel.config.js, for whoever hosts Easel. Its rules run before an embedding app's. */
+/** Shape of easel.config.js, for whoever hosts Easel. Its rules have the last word over an embedding app's. */
 export interface Config extends Hooks {
   /** Runs once Easel is up. The place to fetch and open something. */
   start?(easel: EaselApi): void | Promise<void>;

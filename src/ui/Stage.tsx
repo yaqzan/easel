@@ -159,9 +159,10 @@ export function Stage() {
       e.preventDefault();
       const b = el.getBoundingClientRect(), k = e.deltaMode === 1 ? 30 : 1;
       // The wheel zooms at the pointer; Alt scrolls up and down, Shift sideways. A trackpad pinch arrives as Ctrl+wheel in small steps.
-      const n = (e.deltaY || e.deltaX) * k;
+      const n = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * k;
       if (e.shiftKey) panBy(s, -n, 0);
       else if (e.altKey) panBy(s, 0, -n);
+      else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) panBy(s, -n, 0);
       else zoomAt(s, s.view.peek().zoom * Math.exp(-n * (e.ctrlKey && Math.abs(n) < 50 ? 0.01 : 0.002)), e.clientX - b.left, e.clientY - b.top);
     };
     el.addEventListener('wheel', wheel, { passive: false });

@@ -40,7 +40,7 @@ gitignored. No machine paths or personal data in tracked files.
   selection and transparency lock with `writeThrough` (`core/pixels.ts`).
 
 - **Two gates to the outside world.** In: `features/io/api.ts` (open, place, read...). Out: every file that leaves goes
-  through `judge()` then `offer()` in `app/gateway.ts`; never write a file around them. Hooks come from
+  through `judge()` then `offer()` in `app/gateway.ts`; never write a file around them. A flat copy a rule asked for never replaces the opened file or marks layers as saved. Hooks come from
   `easel.config.js` (host) and `app/embed.ts` (the app around the frame, client in `public/embed.js`).
   `public/embed.d.ts` is the public contract and README documents it: change all three together, and raise `VERSION`
   in `embed.js` and `app/embed.ts` when old and new can't talk.

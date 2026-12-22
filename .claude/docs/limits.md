@@ -22,3 +22,7 @@ stored composite, would be the way to check (`tests/composite.test.ts` shows how
 
 ## Slow spots
 Merge and full-canvas gradients on a 24 MP document take 1.5 to 2.6 s on the main thread. Oil Paint about 3 s at 11 MP.
+
+## Embedding
+Inside another site's page there are no file pickers (browser rule): opening uses the plain upload dialog, saving to
+disk becomes a download. Hooks cover files only, not the clipboard. Chromium can't write AVIF, so Easel doesn't offer it.

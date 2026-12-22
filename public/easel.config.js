@@ -7,6 +7,6 @@
  */
 export default {
   // beforeSave: r => (r.width * r.height > 50e6 ? 'Keep pictures under 50 megapixels.' : true),
-  // save: async f => { await fetch(`/files/${encodeURIComponent(f.name)}`, { method: 'PUT', body: f.data }); },
+  // save: async f => { if (f.reason !== 'save') return false; const r = await fetch(`/files/${f.documentId}`, { method: 'PUT', body: f.data }); if (!r.ok) throw new Error(`the server answered ${r.status}`); },
   // start: async easel => { easel.open({ data: await (await fetch('/inbox/next')).blob(), name: 'next.psd' }); },
 };

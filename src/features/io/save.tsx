@@ -37,42 +37,44 @@ export async function save(s: Session, as = false): Promise<boolean> {
   const own = extOf(old?.name ?? s.name.peek()), flat = FLAT[own], psd = own === 'psb' || Math.max(d.width, d.height) > 30000 ? 'psb' : 'psd';
   // Losses the last save already had were agreed to then.
   const before = s.saved.peek(), known = before && lossesIn(before), lost = [...about.lost, ...[...lossesIn(d)].filter(([k]) => !known?.has(k)).map(([, text]) => text)];
-  const r = await job('Checking', () => judge(requestFor(s, d, { reason: as ? 'saveAs' : 'save', format: !as && flat && plain(d, flat) ? flat : psd, lost })));
-  if (!r) return false;
-  const same = (n: string) => (FLAT[extOf(n)] ?? extOf(n)) === r.format, over = !as && old && same(old.name) ? old : null;
+  const asked = requestFor(s, d, { reason: as ? 'saveAs' : 'save', format: !as && flat && plain(d, flat) ? flat : psd, lost }), r = await job('Checking', () => judge(asked));
+  if (typeof r !== 'object') { if (r) notify(r, 'error'); return false; }
+  // A rule can ask for a flat picture of a document with layers. That is a copy: it never replaces the original, and the layers stay unsaved.
+  const copy = r.format !== 'psd' && r.format !== 'psb' && !plain(d, r.format);
+  const same = (n: string) => (FLAT[extOf(n)] ?? extOf(n)) === r.format, over = !as && !copy && old && same(old.name) && r.name === asked.name ? old : null;
   if (lost.length && (over || (managed && !as))) {
-    const a = await openDialog<'over' | 'as'>(p => <LostDialog {...p} name={over?.name ?? r.name} lost={lost} managed={managed} />);
+    const a = await openDialog<'over' | 'as'>(p => <LostDialog {...p} name={over?.name ?? r.name} lost={lost} managed={managed && !over} />);
     if (!a) return false;
     if (a === 'as') return save(s, true);
   }
-  if ((r.format === 'jpg' || r.format === 'webp' || r.format === 'avif') && (r.quality ?? about.quality) == null) {
+  if ((r.format === 'jpg' || r.format === 'webp') && (r.quality ?? about.quality) == null) {
     const q = managed ? lastQuality.peek() : await openDialog<number>(p => <QualityDialog {...p} name={r.name} />);
     if (q == null) return false;
     about.quality = q;
   }
   const label = `Saving ${over?.name ?? r.name}`;
   let made: Made | undefined;
-  const make = async () => (made ??= await render(d, r.format, r.quality ?? about.quality, r.name, over ? await over.getFile() : about.source));
+  const make = async () => (made ??= await render(d, r.format, r.quality ?? about.quality, r.name, r.format === 'jpg' ? (await over?.getFile().catch(() => undefined)) ?? about.source : undefined));
   // Edits made while the file was on its way still count as unsaved.
-  const kept = () => { s.saved.value = d; about.lost = []; };
+  const kept = (text: string) => { if (copy) text = `${text.replace(/[^.!?]$/, '$&.')} It is a flat copy, so this document still counts as unsaved.`; else { s.saved.value = d; about.lost = []; } notify(text); };
   if (managed) {
     const told = await job(label, async () => offer(r, (await make()).blob));
     if (told == null) return false;
-    if (told) { kept(); notify(told); return true; }
+    if (told) { kept(told); return true; }
   }
   if (!(await pressed(r.name))) return false;
   if (over && !(await canWrite(over))) return false;
   const h = over ?? (await pickSave(r.name, r.format));
   if (!h) return false;
+  if (r.format === 'psd' && h !== 'download' && extOf(h.name) === 'psb') { r.format = 'psb'; made = undefined; }
   const ok = await job(label, async () => {
     const { blob, thumb } = await make();
     if (h === 'download') download(blob, r.name); else { await writeTo(h, blob); void remember(h, thumb, d.width, d.height); }
     return true;
   });
   if (!ok) return false;
-  kept();
-  if (!over) { s.name.value = h === 'download' ? r.name : h.name; if (h !== 'download') s.file = h; }
-  notify(h === 'download' ? `Downloaded ${r.name}` : `Saved ${h.name}`);
+  if (!over && !copy) { s.name.value = h === 'download' ? r.name : h.name; if (h !== 'download') s.file = h; }
+  kept(h === 'download' ? `Downloaded ${r.name}.` : `Saved ${h.name}.`);
   return true;
 }
 
@@ -81,7 +83,7 @@ export async function close(s: Session): Promise<boolean> {
   if (s.dirty.peek()) {
     const a = await openDialog<'save' | 'drop'>(p => <CloseDialog {...p} name={s.name.peek()} />);
     if (!a || (a === 'save' && !(await save(s)))) return false;
-    if (a === 'save' && s.dirty.peek()) { notify('Edited while saving, so it stays open. Save again to keep the last edits.'); return false; }
+    if (a === 'save' && s.dirty.peek()) { notify('Not everything in it is saved, so it stays open.'); return false; }
   }
   removeSession(s);
   return true;

@@ -11,11 +11,11 @@ test.each<[string, Hooks['beforeSave']]>([
   ['false', () => false], ['a sentence', () => 'No.'], ['allow: false', () => ({ allow: false })], ['a throw', () => { throw new Error('x'); }],
   ['a rejection', () => Promise.reject(new Error('x'))], ['silence', () => new Promise(() => {})], ['an unknown format', () => ({ format: 'tiff' as never })],
 ])('%s refuses, even when other hooks agree', async (_, beforeSave) => {
-  expect(await judged({ beforeSave: () => true }, { beforeSave }, { beforeSave: () => true })).toBeNull();
+  expect(await judged({ beforeSave: () => true }, { beforeSave }, { beforeSave: () => true })).toBeTypeOf('string');
 });
-test('changes add up in order and the name follows the format', async () => {
+test('changes add up, the first one plugged in has the last word, and the name follows the format', async () => {
   const seen: string[] = [];
-  const r = await judged({ beforeSave: () => ({ format: 'jpg', quality: 60 }) }, { beforeSave: x => { seen.push(x.name); return { name: 'dog' }; } }, { beforeSave: () => undefined });
+  const r = await judged({ beforeSave: () => undefined }, { beforeSave: x => { seen.push(x.name); return { name: 'dog' }; } }, { beforeSave: () => ({ format: 'jpg', quality: 60 }) });
   expect(seen).toEqual(['cat.jpg']);
   expect(r).toMatchObject({ name: 'dog.jpg', format: 'jpg', quality: 60, meta: 7 });
 });
@@ -24,7 +24,7 @@ test('the first hook that takes the file gets it; a failure is an error, not a s
   g.plug({ save: () => { got.push('first'); return false; } });
   g.plug({ save: () => { got.push('second'); } });
   g.plug({ save: () => { got.push('third'); } });
-  expect(await g.offer(request, new Blob())).toBe('Saved cat.psd');
+  expect(await g.offer(request, new Blob())).toBe('Saved cat.psd.');
   expect(got).toEqual(['first', 'second']);
 });
 test('a failing save hook throws', async () => { g.plug({ save: () => { throw new Error('disk full'); } }); await expect(g.offer(request, new Blob())).rejects.toThrow('disk full'); });

@@ -40,12 +40,12 @@
         async beforeSave(file) {
           log(`asked about ${file.name} (${file.reason}, ${file.width} x ${file.height})`);
           if ($('locked').checked) return 'The library is read only.';
-          if ($('pngOnly').checked && file.reason !== 'export') return { format: 'png' };
+          if ($('pngOnly').checked && file.reason === 'save') return { format: 'png' };
         },
 
-        // The output funnel. Exports stay with the user; everything else goes back into the library.
+        // The output funnel. Copies and exports stay with the user; a save goes back into the library.
         async save(file) {
-          if (file.reason === 'export') return false;
+          if (file.reason !== 'save') return false;
           library.set(file.documentId, { name: file.name, blob: file.data });
           draw();
           return `${file.name} is back in the library.`;

@@ -8,7 +8,7 @@ import { encodePng } from './png';
 import { type EncodeOptions, type Encoded, type Jobs, type OpenedImage, type OpenedPsd, revive } from './protocol';
 
 /** Everything slow about files: parsing, compositing, encoding. One job at a time keeps memory in check. */
-const TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif' } as const;
+const TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' } as const;
 let flat: ImageData | null = null;
 let say: (text: string) => void = () => {};
 
@@ -54,11 +54,6 @@ const jobs: { [K in keyof Jobs]: (a: Parameters<Jobs[K]>[0]) => Promise<ReturnTy
   async merged({ doc, rect }) { const image = TileImage.from(4, rect, compositeDoc(doc, rect)); image.bounds(); return { image }; },
   async encode(o) { return encode(flat!, o); },
   async release() { flat = null; },
-  async canEncode({ format }) {
-    const c = new OffscreenCanvas(1, 1);
-    c.getContext('2d'); // a canvas without a context refuses to encode
-    return (await c.convertToBlob({ type: TYPES[format] })).type === TYPES[format];
-  },
 };
 
 async function encode(px: ImageData, o: EncodeOptions): Promise<Encoded> {
