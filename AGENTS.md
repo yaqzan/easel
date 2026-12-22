@@ -2,7 +2,7 @@
 
 A layered photo editor in the browser: Photoshop's layout, tools and hotkeys, opens and saves PSD.
 Everything runs client-side; files never leave the machine. TypeScript + Vite + Preact (signals), no
-backend. The owner's instance: https://easel.yaqzan.dev.
+backend, except the optional job server for prompt fills (`gen/`). The owner's instance: https://easel.yaqzan.dev.
 
 **Public repo.** `samples/` (personal PSDs), `ops/cloudflared-config.yml` and `ops/easel.caddy` are
 gitignored. No machine paths or personal data in tracked files.
@@ -56,9 +56,20 @@ gitignored. No machine paths or personal data in tracked files.
   (`features/adjust/live.ts`) and work out real pixels once the settings rest; both must match within 2/255.
   Pass `panels` to `session.preview` when a preview holds stand-in layers.
 - No em-dashes in UI text. Plain words. Don't use Adobe names or marks in the UI.
-- The page must never send image data anywhere: the CSP in `ops/easel.example.caddy` enforces it. Keep the
+- The page must never send image data anywhere: the CSP in `ops/easel.example.caddy` enforces it. The one exception
+  is Fill with a Prompt (`src/features/fill/`), off unless `fill: true`: it hands the area around the selection to
+  `gen/` on its own address. The public site has no `gen/` route and must never get one. Keep the
   gitignored `ops/easel.caddy` in step with the example.
 - Code adapted from elsewhere is credited in `public/licenses.txt` in the same commit.
+
+## Fill with a Prompt
+
+- `src/features/fill/contract.ts` is what the page and `gen/` say to each other: change both sides together.
+- A fill is a job on the server. Nothing in Easel waits for it or is locked by it, and no request is held open.
+- Pixels outside the selection never change: the result is a new layer behind the selection as its mask.
+- `gen/graphs.py` holds one recipe per model, `gen/README.md` everything else. Test with `py -3.11 -m gen serve --fake 5`
+  (no model) and `py -3.11 -m unittest discover -s gen/tests -t .`.
+- ComfyUI is shared with another app on the owner's PC: never stop it or interrupt a prompt that isn't ours.
 
 ## Docs
 

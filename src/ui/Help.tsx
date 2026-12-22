@@ -1,3 +1,4 @@
+import { promptFill } from '../app/state';
 import { takesSaves } from '../app/gateway';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
@@ -42,7 +43,7 @@ export function KeysDialog({ close }: DialogProps<void>) {
 
 export const AboutDialog = ({ close }: DialogProps<void>) => (
   <Dialog title="About Easel" width={420} onCancel={() => close(null)}>
-    <p class="dlg-text"><b>Easel</b> is a layered photo editor that runs in the browser. It opens and saves PSD files, and all the work happens on this computer. {takesSaves() ? 'What you save goes to the app this editor belongs to.' : 'Files are never uploaded.'}</p>
+    <p class="dlg-text"><b>Easel</b> is a layered photo editor that runs in the browser. It opens and saves PSD files, and all the work happens on this computer. {takesSaves() ? 'What you save goes to the app this editor belongs to.' : 'Files are never uploaded.'}{promptFill.value && ' Fill with a Prompt hands the area around your selection to the image model running beside Easel.'}</p>
     <p class="dlg-text dim">Press F1 for every keyboard shortcut. <a href="licenses.txt" target="_blank" rel="noreferrer">Open source licences</a></p>
   </Dialog>
 );

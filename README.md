@@ -2,12 +2,14 @@
 
 A layered photo editor that runs entirely in your browser: layers, masks, clipping, blend modes, adjustment
 layers, layer styles, selections, brushes, text and shapes, with the hotkeys you already know. It opens and
-saves PSD files, and nothing is uploaded.
+saves PSD files, and nothing is uploaded. With an image model on your own PC it can also fill a selection from a few
+words.
 
 It works on its own, or as the editor inside another app: the app feeds files in, gets the results back, and
 can put rules on everything that leaves.
 
 - [Run it](#run-it)
+- [Fill with a prompt](#fill-with-a-prompt): draw into a selection with a model on your PC
 - [Use Easel in your own app](#use-easel-in-your-own-app): a working editor on one page
   - [Feeding files in](#feeding-files-in)
   - [Getting files back](#getting-files-back)
@@ -31,6 +33,28 @@ example Cloudflare tunnel config and a Windows watchdog.
 The mouse wheel zooms where the pointer is. With the Move tool, clicking any part of the picture selects its
 layer. F1 lists every shortcut. Browser tabs keep Ctrl+N, Ctrl+T and Ctrl+W for themselves: install Easel as an
 app (Help > Install as App) or use F11 and those work too; in a plain tab the menus show the Alt versions.
+
+## Fill with a prompt
+
+Select an area, press Alt+G, say what should be there, and carry on editing. The fill is made in the background by an
+image model on your own PC, which can take minutes on an older card. When it is ready, "Add as layer" puts it above your
+picture as a normal layer with your selection as its mask. With nothing typed it removes what is there instead.
+
+This needs three things besides Easel: an NVIDIA card, [ComfyUI](https://github.com/comfyanonymous/ComfyUI) with the
+files of at least one model, and Easel's small job server:
+
+```
+npm run build
+py -3.11 -m gen check     # what is found and what is missing
+py -3.11 -m gen serve     # Easel with fills: http://127.0.0.1:5010
+```
+
+There is a choice of two models in the bar. **Z-Image** draws what you describe ("a glass vase with yellow tulips") and
+is free for any use. **Qwen** follows orders about what is already there ("make the spacebar teal"); its licence allows
+non-commercial use only. Files, settings and safety are in [`gen/README.md`](gen/README.md).
+
+Only the area around your selection is handed over, only to that server on your own PC, and only when you press the
+button. Without the server, or on a copy of Easel hosted elsewhere, the feature isn't there at all.
 
 ## Use Easel in your own app
 

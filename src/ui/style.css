@@ -227,3 +227,5 @@ input:disabled,select:disabled{opacity:.45}
 .xywh{position:relative;padding-left:22px;display:inline-grid}.xywh .k-label{width:12px}
 .mini-btn.ratio{position:absolute;left:-4px;top:12px;width:20px}
 .no-start{display:grid;place-content:center;justify-items:center;gap:8px;height:100%;text-align:center}.no-start p{margin:0}
+.home-fills{position:absolute;left:10px;bottom:6px}
+.home-fills .fill-panel{left:0;right:auto}
