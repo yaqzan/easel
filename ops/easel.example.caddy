@@ -26,8 +26,11 @@ http://:5009 {
 	# Hashed assets never change; everything else revalidates so a new build shows up at once.
 	@assets path /assets/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
-	@rest not path /assets/*
+	@rest not path /assets/* /embed.js /easel.config.js
 	header @rest Cache-Control "no-cache"
+	# Rules and the embed script take effect at once. no-store, because CDNs such as Cloudflare put hours on plain .js files.
+	@live path /embed.js /easel.config.js
+	header @live Cache-Control "private, no-store"
 
 	file_server
 }
