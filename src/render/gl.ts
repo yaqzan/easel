@@ -3,27 +3,35 @@ import { TILE, type Pixels } from '../core/tiles';
 /** Small WebGL2 helpers: programs with cached uniform lookups, textures with framebuffers, the tile cache. */
 export type GL = WebGL2RenderingContext;
 
+/** Compiles in the background: asking whether it worked would wait for it, so that is left to the first use. */
 export class Program {
   readonly id: WebGLProgram;
   private readonly at = new Map<string, WebGLUniformLocation | null>();
-  constructor(private readonly gl: GL, vs: string, fs: string, samplers: Record<string, number>) {
+  private readonly shaders: WebGLShader[] = [];
+  private checked = false;
+  constructor(private readonly gl: GL, vs: string, fs: string, private readonly samplers: Record<string, number>) {
     const p = (this.id = gl.createProgram()!);
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
       const s = gl.createShader(type)!;
-      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); gl.deleteShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`Shader: ${gl.getShaderInfoLog(s)}`);
+      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
+      this.shaders.push(s);
     }
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`Program: ${gl.getProgramInfoLog(p)}`);
-    gl.useProgram(p);
-    for (const [name, unit] of Object.entries(samplers)) gl.uniform1i(this.loc(name), unit);
+  }
+  private check(): void {
+    const { gl, id } = this;
+    this.checked = true;
+    if (!gl.getProgramParameter(id, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`Program: ${gl.getProgramInfoLog(id)} ${this.shaders.map(s => gl.getShaderInfoLog(s)).join(' ')}`);
+    for (const s of this.shaders.splice(0)) gl.deleteShader(s);
+    gl.useProgram(id);
+    for (const [name, unit] of Object.entries(this.samplers)) gl.uniform1i(this.loc(name), unit);
   }
   loc(name: string): WebGLUniformLocation | null {
     let l = this.at.get(name);
     if (l === undefined) this.at.set(name, (l = this.gl.getUniformLocation(this.id, name)));
     return l;
   }
-  use(): this { this.gl.useProgram(this.id); return this; }
+  use(): this { if (this.checked) this.gl.useProgram(this.id); else this.check(); return this; }
   f(name: string, v: number): this { this.gl.uniform1f(this.loc(name), v); return this; }
   i(name: string, v: number | boolean): this { this.gl.uniform1i(this.loc(name), Number(v)); return this; }
   f2(name: string, x: number, y: number): this { this.gl.uniform2f(this.loc(name), x, y); return this; }
@@ -59,6 +67,9 @@ export class TileCache {
   private readonly pages: (Page | null)[] = [];
   private readonly slots = new Map<Pixels, Slot>();
   uploads = 0;
+  /** Tiles travel through a buffer: writing them straight into a texture can wait for everything the GPU still has to do. */
+  private staging: WebGLBuffer | null = null;
+  private used = Infinity;
   constructor(private readonly gl: GL, readonly ch: 1 | 4) {}
   get bytes(): number { return this.slots.size * TILE * TILE * this.ch; }
   page(i: number): WebGLTexture { return this.pages[i]!.tex; }
@@ -81,7 +92,14 @@ export class TileCache {
     }
     const s = { page: i, layer: this.pages[i]!.free.pop()! };
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pages[i]!.tex);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, s.layer, TILE, TILE, 1, this.ch === 4 ? gl.RGBA : gl.RED, gl.UNSIGNED_BYTE, t);
+    const size = t.length, room = size * PER_PAGE;
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, (this.staging ??= gl.createBuffer()!));
+    // A full buffer is swapped for a new one instead of waiting until the GPU has read it.
+    if (this.used + size > room) { gl.bufferData(gl.PIXEL_UNPACK_BUFFER, room, gl.STREAM_DRAW); this.used = 0; }
+    gl.bufferSubData(gl.PIXEL_UNPACK_BUFFER, this.used, t);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, s.layer, TILE, TILE, 1, this.ch === 4 ? gl.RGBA : gl.RED, gl.UNSIGNED_BYTE, this.used);
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+    this.used += size;
     this.slots.set(t, s);
     this.uploads++;
     return s;

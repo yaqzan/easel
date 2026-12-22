@@ -9,6 +9,9 @@ import { Engine } from './webgl';
 /** Free-transform preview matrices by layer id; set by the transform tool, read by the stage. */
 export const transformPreview = signal<ReadonlyMap<number, Mat3> | null>(null);
 
+/** Is the stage drawn by the GPU? Then adjustments are cheap to show and needn't be calculated first. */
+export const onGPU = signal(false);
+
 /** Asked on a spare canvas: once a canvas has a WebGL context it can't fall back to 2D. */
 function usable(): boolean {
   const g = document.createElement('canvas').getContext('webgl2');
@@ -33,6 +36,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: { software?: boo
     if (gl?.isContextLost()) return;
     const layers = styles.resolve(d.layers, docRect(d)), doc = layers === d.layers ? d : { ...d, layers };
     usedGPU = !!engine && Math.max(doc.width, doc.height) <= Math.min(engine.maxSize, opts.maxSize ?? Infinity);
+    onGPU.value = usedGPU;
     if (usedGPU) { soft = null; engine!.render(doc, view, extras); return; }
     if (plain !== canvas) { plain.width = canvas.width; plain.height = canvas.height; }
     (soft ??= new Software()).draw(plain.getContext('2d')!, doc, view, extras);
@@ -44,6 +48,7 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: { software?: boo
   canvas.addEventListener('webglcontextrestored', restored);
   return {
     render,
+    forget() { last = null; soft = null; styles.resolve([], { x: 0, y: 0, w: 0, h: 0 }); engine?.forget(); },
     readComposite: () => (usedGPU ? engine!.read() : null),
     settled: () => styles.settled(),
     get stats() { return usedGPU && engine ? engine.stats : null; },

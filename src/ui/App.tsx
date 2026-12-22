@@ -13,7 +13,7 @@ import { Toolbar } from './Toolbar';
 
 /** The whole window. Screen mode 1 drops tabs and status, 2 leaves only the picture on black. */
 export function App() {
-  const mode = session.value ? screenMode.value : 0, bare = mode === 2, panels = showPanels.value && !bare, rulers = showRulers.value && !bare;
+  const mode = session.value ? screenMode.value : 0, bare = mode === 2, panels = showPanels.value && !bare, rulers = !!session.value && showRulers.value && !bare;
   return (
     <div class={`app mode-${mode}`}>
       {!bare && <MenuBar />}
@@ -22,7 +22,9 @@ export function App() {
         {panels && <Toolbar />}
         <main class="center">
           {mode === 0 && sessions.value.length > 0 && <Tabs />}
-          {session.value ? <div class={`canvas-area${rulers ? ' ruled' : ''}`}>{rulers && <Rulers />}<Stage key="stage" /></div> : <Home />}
+          {/* The stage is there from the start, under the home screen, so the GPU is warm when the first file opens. */}
+          <div key="area" class={`canvas-area${rulers ? ' ruled' : ''}`}>{rulers && <Rulers />}<Stage key="stage" /></div>
+          {!session.value && <Home />}
           <Toast /><Busy />
           {mode === 0 && session.value && <StatusBar />}
         </main>

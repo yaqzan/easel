@@ -59,6 +59,7 @@ export function Stage() {
         const d = s.doc.peek(), solo = s.soloMask.peek();
         renderer.render(d, s.view.peek(), { transforms: transformPreview.peek() ?? undefined, quickMask: s.quickMask.peek() ? d.selection : s.redMask.peek() ? activeLayer(d)?.mask?.image : undefined, soloMask: solo != null ? findLayer(d, solo)?.mask?.image : null });
       }
+      if (!s) renderer.forget();
       const r = dpr();
       og.setTransform(r, 0, 0, r, 0, 0); og.clearRect(0, 0, ov.width, ov.height);
       // Chromium can keep showing the old overlay when a frame only clears it, so always paint something.

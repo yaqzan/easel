@@ -58,6 +58,7 @@ export class Engine {
     this.k = new GLBackend(gl);
     this.maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.DITHER);
+    this.k.program('view', () => VIEW_FS, FULL_VS); this.k.program('finish', () => FINISH_FS, FULL_VS); this.k.program('halve', () => HALVE_FS, FULL_VS);
   }
 
   render(d: Doc, v: View, x: RenderExtras): void {
@@ -169,6 +170,15 @@ export class Engine {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.toScreen();
+  }
+  /** No document any more: give its memory back, keep the programs. */
+  forget(): void {
+    clearTimeout(this.idle);
+    this.doc?.drop(); this.mask?.drop();
+    this.doc = this.mask = this.maskImage = this.tree = this.last = null;
+    this.k.dropFlats();
+    for (const c of [this.k.colour, this.k.masks]) c.sweep(new Set(), 0);
+    this.sweptTo = 0;
   }
   dispose(): void { clearTimeout(this.idle); }
 }

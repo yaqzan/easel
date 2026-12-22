@@ -88,7 +88,7 @@ p{margin:0}
 .toast.error{background:#5c1f1b;border-color:#c0564d}
 .busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px;padding:12px 18px;background:#1d1d1df2;border:1px solid #606060;border-radius:3px;z-index:21}
 .busy i{width:14px;height:14px;border:2px solid #777;border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
-.home{flex:1;overflow:auto;display:grid;place-items:center;padding:24px}
+.home{position:absolute;inset:0;z-index:2;background:var(--bg);overflow:auto;display:grid;place-items:center;padding:24px}
 .home-in{width:min(760px,100%)}
 .home h1{font-size:26px;font-weight:600;margin:0 0 16px}
 .home-actions{display:flex;gap:10px;margin-bottom:14px}

@@ -22,6 +22,8 @@ export interface RenderStats {
 export interface Renderer {
   /** Draw doc for view into the canvas (backing store is already sized: css size x dpr). Cheap when only the view changed. */
   render(doc: Doc, view: View, extras: RenderExtras): void;
+  /** The last document was closed: let go of everything that belonged to it. */
+  forget(): void;
   dispose(): void;
   /** Straight RGBA of the last GPU composite. Null when the software path drew it. */
   readComposite?(): Uint8Array | null;

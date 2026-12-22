@@ -6,15 +6,18 @@ import { adjuster } from '../../core/adjust';
 import { luma } from '../../core/adjust/mix';
 import { editTile, pixelOp, type PixelOp } from '../../core/adjust/ops';
 import { intersect, isEmpty, outset, type Rect, rectOfPoints, union } from '../../core/geom';
-import { docRect, findLayer, hasPixels, type Adjustment, type Doc } from '../../core/model';
+import { adjustLayer, docRect, findLayer, hasPixels, insertAbove, type Adjustment, type AdjustLayer, type Doc } from '../../core/model';
 import { writeThrough } from '../../core/pixels';
 import { type Pixels, TileImage } from '../../core/tiles';
+import { onGPU } from '../../render';
 import type { FromWorker, TileJob, ToWorker } from './worker';
 
 /** A tile to compute. Tiles that share pixels (a solid Background) are computed once: `keys` lists every place it goes. */
 interface Unit extends TileJob { keys: number[] }
 /** Up to this many tiles, one pass on the main thread is quicker than a round trip. */
 const LOCAL = 12;
+/** Milliseconds without a new setting before the real pixels are worked out behind a GPU preview. */
+const REST = 150;
 /** Unique across dialogs, so a late answer from a closed one is recognised. */
 let runs = 0;
 let pool: Worker[] | null = null;
@@ -85,6 +88,9 @@ export function applyNow(s: Session, label: string, pick: (t: EditTarget) => Adj
  * An adjustment being tried out in a dialog. Work happens in workers, one pass at a time and never queued:
  * what is on screen first, shown in one go, then the rest while nothing changes. New settings replace
  * waiting ones, so the preview runs as fast as the machine allows and OK usually has nothing left to do.
+ *
+ * On a GPU a plain layer is previewed as if it had a clipped adjustment layer on top, which looks the same and
+ * costs nothing however big the layer is. The real pixels are then worked out once the settings rest.
  */
 export class LiveEdit {
   private readonly units: Unit[];
@@ -101,10 +107,15 @@ export class LiveEdit {
   private finishing: (() => void) | null = null;
   private dead = false;
   private readonly unwatch: () => void;
+  private readonly glass: AdjustLayer | null = null;
+  private rest: ReturnType<typeof setTimeout> | undefined;
 
   private constructor(readonly s: Session, readonly target: EditTarget, shared: boolean) {
     this.units = target.image.ch === 4 ? unitsOf(target, shared) : [];
     this.local = this.units.length <= LOCAL;
+    const l = target.kind === 'pixels' && target.layerId != null ? findLayer(s.committed.peek(), target.layerId) : null;
+    // A clipped layer has nothing of its own to clip to, and styles are drawn from finished pixels.
+    if (l && !l.clip && !l.effects && onGPU.peek()) this.glass = { ...adjustLayer('', { type: 'invert' }), clip: true, mask: target.selection && { image: target.selection, enabled: true, linked: false } };
     if (!this.local) {
       const w = workers();
       w.forEach((x, i) => {
@@ -121,7 +132,14 @@ export class LiveEdit {
     return typeof t === 'string' ? t : new LiveEdit(s, t, kind === 'adjust');
   }
 
-  set(op: PixelOp): void { this.op = op; this.ver = ++runs; this.pump(); }
+  set(op: PixelOp): void {
+    this.op = op; this.ver = ++runs;
+    clearTimeout(this.rest);
+    if (!this.onGlass()) { this.pump(); return; }
+    this.paint();
+    this.rest = setTimeout(() => this.pump(), REST);
+  }
+  private onGlass = () => !!this.glass && this.op?.kind === 'adjust';
   show(on: boolean): void {
     this.live = on;
     if (on) { this.pump(); this.paint(); } else { cancelAnimationFrame(this.raf); this.raf = 0; this.s.preview(null); }
@@ -140,6 +158,7 @@ export class LiveEdit {
   private dispose() {
     this.dead = true;
     this.unwatch();
+    clearTimeout(this.rest);
     cancelAnimationFrame(this.raf);
     // The pool outlives this edit and must not keep it, and its document, in memory.
     if (!this.local) for (const w of workers()) { w.onmessage = w.onerror = null; w.postMessage({ load: [] } satisfies ToWorker); }
@@ -185,7 +204,7 @@ export class LiveEdit {
     if (this.frame.ver !== run) this.frame = { ver: run, tiles: new Map() };
     for (const [id, t] of this.incoming) this.frame.tiles.set(id, t);
     this.incoming = [];
-    this.paint();
+    if (!this.onGlass()) this.paint();
     // Leave the stack first: a local pass would otherwise recurse through every batch.
     if (this.finishing) this.pump(); else setTimeout(() => this.pump(), 0);
   }
@@ -195,7 +214,13 @@ export class LiveEdit {
     return this.frame.tiles.size ? merge(t.image, this.units, this.frame.tiles) : t.image;
   }
   private paint() {
-    if (this.live) this.raf ||= requestAnimationFrame(() => { this.raf = 0; if (this.live && !this.dead) this.s.preview(this.target.put(this.s.committed.peek(), this.image())); });
+    if (this.live) this.raf ||= requestAnimationFrame(() => {
+      this.raf = 0;
+      if (!this.live || this.dead) return;
+      const d = this.s.committed.peek(), { op } = this;
+      if (this.glass && op?.kind === 'adjust') this.s.preview({ ...insertAbove(d, this.target.layerId, [{ ...this.glass, adj: op.adj }]), active: d.active }, d);
+      else this.s.preview(this.target.put(d, this.image()));
+    });
   }
   private visible(): Rect {
     const v = xform(this.s.view.peek()), { w, h } = stageSize.peek();

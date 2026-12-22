@@ -1,4 +1,4 @@
-import { adjustGL, type GLAdjust } from '../core/adjust';
+import { adjustGL, defaultAdjustment, type GLAdjust } from '../core/adjust';
 import { blendIndex, fillIsSpecial } from '../core/blend';
 import type { Backend, Paint, Placed } from '../core/composite';
 import { boundsOfTransformed, corners, integerTranslation, intersect, invert, isEmpty, union, type Mat3, type Rect } from '../core/geom';
@@ -60,8 +60,9 @@ export class GLBackend implements Backend<Block> {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
     [[4, 0], [3, 16], [3, 28]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 40, at); gl.vertexAttribDivisor(i, 1); });
     gl.bindVertexArray(null);
-    // Compile the two everyday programs now rather than on the first stroke.
-    this.program('tiles', () => paintFS('tiles')); this.program('target', () => paintFS('target'));
+    // Compile the everyday programs now rather than on the first stroke or slider.
+    this.program('tiles', () => paintFS('tiles')); this.program('target', () => paintFS('target')); this.program('lerp', () => LERP_FS);
+    for (const type of ['levels', 'hue/saturation'] as const) { const a = adjustGL({ ...defaultAdjustment(type), ...(type === 'levels' ? { channels: [{ shadowInput: 1, highlightInput: 255, shadowOutput: 0, highlightOutput: 255, midtoneInput: 1 }] } : { master: { hue: 1, saturation: 0, lightness: 0 } }) } as Adjustment); if (a) this.program(`adjust:${a.key}`, () => paintFS({ glsl: a.glsl })); }
   }
 
   // ---- targets
