@@ -1,0 +1,14 @@
+.fill-bar{position:absolute;z-index:25;width:max-content;max-width:calc(100% - 16px);padding:7px 5px 7px 8px;background:var(--panel);border:1px solid #1f1f1f;border-radius:5px;box-shadow:0 8px 26px #000a;cursor:default}
+.fill-bar>div{display:flex;align-items:center;gap:6px}.fill-bar input{width:300px;min-width:90px;flex:1 1 auto;height:26px}.fill-bar select{height:26px;min-width:60px;max-width:210px;flex:0 1 auto}.fill-bar .k-btn{height:26px;min-width:66px}
+.fill-bar p{margin:6px 2px 0;color:var(--dim)}.fill-bar .bad,.fill-panel .bad{color:#ff9b8e}
+.fill-status{position:relative;order:1;margin-left:auto;flex:none}
+.fill-status>button{height:18px;padding:0 8px;background:var(--field);border:1px solid var(--edge);border-radius:9px;font-variant-numeric:tabular-nums}.fill-status>button:hover{background:var(--hover)}
+.fill-status>button.fresh{background:var(--accent);border-color:var(--accent);color:#fff}
+.fill-panel{position:absolute;right:0;bottom:26px;z-index:30;width:380px;max-width:calc(100vw - 60px);max-height:min(460px,70vh);overflow-y:auto;background:var(--panel);border:1px solid #1f1f1f;border-radius:4px;box-shadow:0 8px 26px #000a;white-space:normal}
+.fill-panel>p{padding:8px 10px;border-bottom:1px solid var(--line)}
+.fill-panel ul{margin:0;padding:0;list-style:none}
+.fill-panel li{display:flex;gap:10px;padding:9px 10px 9px 7px;border-left:3px solid transparent}.fill-panel li+li{border-top:1px solid var(--line)}.fill-panel li.fresh{border-left-color:var(--accent)}
+.fill-panel img{width:72px;height:72px;object-fit:contain;background:var(--panel2);border:1px solid #1f1f1f;flex:none}
+.fill-panel li>div{flex:1;min-width:0}.fill-panel b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fill-panel li p{margin:2px 0 7px;color:var(--dim)}.fill-panel li p.bad{color:#ff9b8e}
+.fill-acts{display:flex;flex-wrap:wrap;gap:6px}.fill-acts>span{display:inline-flex}.fill-acts>span .k-btn:first-child:not(:last-child){border-radius:3px 0 0 3px}.fill-acts>span .k-btn+.k-btn{border-radius:0 3px 3px 0;border-left:0;padding:0 7px}

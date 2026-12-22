@@ -35,7 +35,7 @@ async function settings(): Promise<Config | null> {
   try {
     const { default: c } = await import(/* @vite-ignore */ new URL('easel.config.js', document.baseURI).href) as { default?: Config };
     if (!c || typeof c !== 'object') throw new Error('It has no default export.');
-    for (const [k, v] of Object.entries(c)) if (!['beforeSave', 'save', 'onChange', 'start'].includes(k) || typeof v !== 'function') throw new Error(`"${k}" is not one of its settings, or not a function.`);
+    for (const [k, v] of Object.entries(c)) if (k === 'fill') { if (typeof v !== 'boolean') throw new Error('"fill" has to be true or false.'); } else if (!['beforeSave', 'save', 'onChange', 'start'].includes(k) || typeof v !== 'function') throw new Error(`"${k}" is not one of its settings, or not a function.`);
     return c;
   } catch (e) {
     console.error('easel.config.js', e);
@@ -51,5 +51,7 @@ if (config) {
   render(<App />, root);
   window.easel = easel;
   connectHost(api);
+  // Not awaited: its code imports this file's, which only counts as loaded once this file is done.
+  if (config.fill) import('./features/fill').then(m => { state.promptFill.value = m; }, e => { console.error('fill', e); state.notify('Fill with a Prompt could not be loaded. Reload the page to try again.', 'error'); });
   Promise.resolve().then(() => config.start?.(api)).catch((e: Error) => { console.error('easel.config.js start', e); state.notify(`Starting up failed. ${e.message}`, 'error'); });
 }

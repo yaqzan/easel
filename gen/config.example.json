@@ -1,0 +1,8 @@
+{
+  "comfy": "http://127.0.0.1:8188",
+  "folder": "C:/path/to/ComfyUI",
+  "start": ["C:/path/to/ComfyUI/venv/Scripts/python.exe", "main.py"],
+  "idleMinutes": 10,
+  "files": {},
+  "notify": null
+}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { run } from '../app/commands';
 import type { Session } from '../app/session';
 import { dialogs } from '../app/dialogs';
-import { busy, notice, session, sessions } from '../app/state';
+import { busy, notice, promptFill, session, sessions } from '../app/state';
 import { modal } from '../app/tools';
 import { zoomAt } from '../app/view';
 import { activeLayer } from '../core/model';
@@ -25,12 +25,13 @@ function Tab({ s }: { s: Session }) {
 export const Tabs = () => <div class="tabs" role="tablist" inert={dialogs.value.length > 0} onWheel={e => { e.currentTarget.scrollLeft += e.deltaY; }}>{sessions.value.map(s => <Tab key={s.id} s={s} />)}</div>;
 
 export function StatusBar() {
-  const s = session.value;
+  const s = session.value, Fills = promptFill.value?.Status;
   return (
     <div class="statusbar">
       {s && <ZoomField s={s} />}
       {s && <span class="doc-size">{s.doc.value.width} x {s.doc.value.height} px ({+s.doc.value.ppi.toFixed(2)} ppi)</span>}
       <span class="status-msg" role="status">{busy.value ? `${busy.value}...` : <Notice />}</span>
+      {Fills && <Fills />}
     </div>
   );
 }

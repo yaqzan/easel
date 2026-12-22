@@ -1,7 +1,8 @@
 import { effect, signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
+import { implemented } from '../app/commands';
 import { canvasPick, dialogs } from '../app/dialogs';
-import { session, showExtras, showGrid, showGuides } from '../app/state';
+import { promptFill, session, showExtras, showGrid, showGuides } from '../app/state';
 import { borrowed, currentTool, getTool, modal, overlays, overlayTick, redrawOverlay, toolId, type Tool, type ToolEvent } from '../app/tools';
 import { dpr, fit, panBy, stageSize, xform, zoomAt } from '../app/view';
 import { activeLayer, activeLayers, findLayer, hasPixels, nextName, rasterLayer } from '../core/model';
@@ -14,7 +15,7 @@ import { commandEntries, openMenu } from './Menu';
 
 /** Right click with a selection tool. The painting tools have their own popup; everything else ignores that button. */
 const SELECTING = new Set(['marquee', 'lasso', 'wand']);
-const selectionMenu = () => commandEntries(['select.none', 'select.inverse', 'select.feather', null, 'layer.viaCopy', 'layer.viaCut', 'layer.new', null, 'edit.freeTransform', 'edit.fill', 'edit.stroke', null, 'select.all', 'select.colorRange']);
+const selectionMenu = () => commandEntries(['select.none', 'select.inverse', 'select.feather', null, 'layer.viaCopy', 'layer.viaCut', 'layer.new', null, 'edit.freeTransform', 'edit.fill', ...(implemented('edit.promptFill') ? ['edit.promptFill' as const] : []), 'edit.stroke', null, 'select.all', 'select.colorRange']);
 
 /** Pointer position over the stage in CSS px, for the ruler markers. */
 export const pointerAt = signal<{ x: number; y: number } | null>(null);
@@ -170,5 +171,6 @@ export function Stage() {
     return () => { stop.forEach(f => f()); ro.disconnect(); cancelAnimationFrame(raf); renderer.dispose(); el.removeEventListener('wheel', wheel); };
   }, []);
 
-  return <div class="stage" ref={box}><canvas ref={glc} /><canvas ref={ovc} /></div>;
+  const FillBar = promptFill.value?.Bar;
+  return <div class="stage" ref={box}><canvas ref={glc} /><canvas ref={ovc} />{FillBar && <FillBar />}</div>;
 }

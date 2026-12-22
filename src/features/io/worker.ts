@@ -2,6 +2,7 @@ import { compositeDoc } from '../../core/composite';
 import { type Doc, hasPixels, type Layer, walk } from '../../core/model';
 import { docFromPsd, psdFromDoc } from '../../core/psd';
 import { TileImage } from '../../core/tiles';
+import { greyToRgba, rgbaToGrey, unscaled, working } from '../fill/pixels';
 import { keepJpegMetadata, readPpi } from './metadata';
 import { fitInto, readBitmap, resizeBitmap, thumbnail } from './pixels';
 import { encodePng } from './png';
@@ -54,6 +55,18 @@ const jobs: { [K in keyof Jobs]: (a: Parameters<Jobs[K]>[0]) => Promise<ReturnTy
   async merged({ doc, rect }) { const image = TileImage.from(4, rect, compositeDoc(doc, rect)); image.bounds(); return { image }; },
   async encode(o) { return encode(flat!, o); },
   async release() { flat = null; },
+  async fillParts({ doc, plan, selection }) {
+    const { rect: r, width, height } = plan, { picture, mask } = working(doc, plan, selection);
+    return { picture: await base64(picture, width, height), mask: await base64(greyToRgba(mask), width, height), paste: await base64(greyToRgba(selection), r.w, r.h) };
+  },
+  async fillLayer({ result, paste, rect }) {
+    const [a, b] = await Promise.all([result, paste].map(f => createImageBitmap(f, { premultiplyAlpha: 'none' })));
+    if (b.width !== rect.w || b.height !== rect.h) throw new Error('The pictures of this fill do not fit together.');
+    const image = unscaled(await readBitmap(a), a.width, a.height, rect), mask = TileImage.from(1, rect, rgbaToGrey((await readBitmap(b)).read({ x: 0, y: 0, w: rect.w, h: rect.h })));
+    a.close(); b.close();
+    image.bounds(); mask.bounds();
+    return { image, mask };
+  },
 };
 
 async function encode(px: ImageData, o: EncodeOptions): Promise<Encoded> {
@@ -72,6 +85,12 @@ async function encode(px: ImageData, o: EncodeOptions): Promise<Encoded> {
   return { blob: o.format === 'jpg' && o.ppi ? await keepJpegMetadata(blob, null, o.ppi) : blob, width, height };
 }
 
+async function base64(rgba: Uint8ClampedArray, w: number, h: number): Promise<string> {
+  const png = await encodePng(rgba, w, h), r = new FileReader();
+  await new Promise((ok, no) => { r.onload = ok; r.onerror = no; r.readAsDataURL(png); });
+  return (r.result as string).split(',', 2)[1];
+}
+
 /** More than one frame means an animation, of which only the first picture is opened. */
 async function countFrames(b: Blob): Promise<number> {
   const D = (self as unknown as { ImageDecoder?: new (i: { data: ArrayBuffer; type: string }) => { tracks: { ready: Promise<void>; selectedTrack?: { frameCount: number } }; close(): void } }).ImageDecoder;
@@ -84,9 +103,10 @@ function buffersOf(v: unknown): ArrayBuffer[] {
   const out = new Set<ArrayBuffer>();
   const add = (i: TileImage) => { for (const t of i.tiles.values()) out.add(t.buffer); };
   const images = (ls: readonly Layer[]) => walk(ls, l => { if (hasPixels(l)) add(l.image); if (l.mask) add(l.mask.image); if (l.vectorMask) add(l.vectorMask.image); });
-  const r = v as { doc?: Doc; image?: TileImage; bytes?: ArrayBuffer } | undefined;
+  const r = v as { doc?: Doc; image?: TileImage; mask?: TileImage | string; bytes?: ArrayBuffer } | undefined;
   if (r?.doc) images(r.doc.layers);
   if (r?.image) add(r.image);
+  if (r?.mask instanceof TileImage) add(r.mask);
   if (r?.bytes) out.add(r.bytes);
   return [...out];
 }

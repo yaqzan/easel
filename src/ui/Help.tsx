@@ -2,6 +2,7 @@ import { takesSaves } from '../app/gateway';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { fallbackKeys, MENUS, TABLE, type CommandId, type MenuItem } from '../app/commandTable';
+import { implemented } from '../app/commands';
 import type { DialogProps } from '../app/dialogs';
 import { toolSlots, toolsIn } from '../app/tools';
 import { Btn, Dialog } from './kit';
@@ -14,7 +15,7 @@ const EXTRA: readonly (readonly [string, string])[] = [
 ];
 type Line = readonly [string, string];
 const commandLines = (items: readonly MenuItem[]): Line[] => items.flatMap(i => (i === null ? [] : typeof i === 'string' ? line(i) : commandLines(i[1])));
-const line = (id: CommandId): Line[] => { const k = [...((TABLE[id] as { keys?: string[] }).keys ?? []), ...(fallbackKeys[id] ?? [])]; return k.length ? [[TABLE[id].label.replace(/\.\.\.$/, ''), k.join('  ')]] : []; };
+const line = (id: CommandId): Line[] => { if (!implemented(id)) return []; const k = [...((TABLE[id] as { keys?: string[] }).keys ?? []), ...(fallbackKeys[id] ?? [])]; return k.length ? [[TABLE[id].label.replace(/\.\.\.$/, ''), k.join('  ')]] : []; };
 
 export function KeysDialog({ close }: DialogProps<void>) {
   const [q, setQ] = useState('');

@@ -1,5 +1,6 @@
 import { computed, effect, signal } from '@preact/signals';
 import type { EffectSolidGradient } from 'ag-psd';
+import type { ComponentType } from 'preact';
 import { solidGradient } from '../core/gradient';
 import type { RGB } from '../core/model';
 import type { Session } from './session';
@@ -43,6 +44,8 @@ export async function withBusy<T>(label: string, fn: () => T | Promise<T>): Prom
   await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
   try { return await fn(); } finally { busy.value = null; }
 }
+/** Fill with a prompt, once it is switched on and loaded: what it puts over the canvas and in the status bar. */
+export const promptFill = signal<{ Bar: ComponentType; Status: ComponentType } | null>(null);
 
 export function addSession(s: Session): void { sessions.value = [...sessions.value, s]; activeId.value = s.id; }
 export function removeSession(s: Session): void {

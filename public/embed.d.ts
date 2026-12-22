@@ -78,6 +78,8 @@ export interface EaselApi {
 export interface Config extends Hooks {
   /** Runs once Easel is up. The place to fetch and open something. */
   start?(easel: EaselApi): void | Promise<void>;
+  /** Fill with a Prompt. Needs a job server that answers at gen/ next to Easel; the selected area is sent there. Off unless true. */
+  fill?: boolean;
 }
 
 export interface MountOptions extends Hooks {

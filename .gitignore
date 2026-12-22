@@ -10,3 +10,7 @@ samples/
 .claude/settings.local.json
 # Private research notes
 notes/
+# Fill server: jobs, logs and machine config
+gen/state/
+gen/config.json
+__pycache__/

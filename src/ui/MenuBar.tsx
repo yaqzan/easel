@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { implemented } from '../app/commands';
 import { MENUS } from '../app/commandTable';
 import { session, sessions } from '../app/state';
 import { switchTo } from './documents';
@@ -17,7 +18,7 @@ export function MenuBar() {
     return true;
   }));
   const items = (i: number): Entries => {
-    const base = commandEntries(MENUS[i][1]);
+    const base = commandEntries(MENUS[i][1].filter(x => typeof x !== 'string' || implemented(x)));
     return MENUS[i][0] === 'Window' && sessions.value.length ? [...base, null, ...sessions.value.map(s => ({ label: s.name.value, checked: s === session.value, run: () => { switchTo(s); } }))] : base;
   };
   return (

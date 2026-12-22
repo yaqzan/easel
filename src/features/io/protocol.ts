@@ -1,6 +1,8 @@
 import type { Rect } from '../../core/geom';
 import type { Doc, Layer, RGB } from '../../core/model';
-import { TileImage } from '../../core/tiles';
+import { type Pixels, TileImage } from '../../core/tiles';
+import type { NewJob } from '../fill/contract';
+import type { Plan } from '../fill/crop';
 
 export type Format = 'png' | 'jpg' | 'webp';
 export interface EncodeOptions { format: Format; /** 1..100 */ quality: number; width: number; height: number; /** Colour behind transparent pixels; null keeps transparency. */ matte: RGB | null; ppi?: number }
@@ -20,6 +22,10 @@ export interface Jobs {
   merged(a: { doc: Doc; rect: Rect }): { image: TileImage };
   encode(a: EncodeOptions): Encoded;
   release(a: object): void;
+  /** What a fill starts from. `selection` covers plan.rect. */
+  fillParts(a: { doc: Doc; plan: Plan; selection: Pixels }): Pick<NewJob, 'picture' | 'mask' | 'paste'>;
+  /** A finished fill as layer pixels and layer mask, in place. */
+  fillLayer(a: { result: Blob; paste: Blob; rect: Rect }): { image: TileImage; mask: TileImage };
 }
 
 /** postMessage strips classes: give every TileImage its methods back. Works in place, so shared images stay shared. */

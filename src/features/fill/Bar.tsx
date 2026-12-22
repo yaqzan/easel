@@ -1,0 +1,86 @@
+import { effect, signal } from '@preact/signals';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { dialogs } from '../../app/dialogs';
+import type { Session } from '../../app/session';
+import { notify, persisted, session } from '../../app/state';
+import { ready } from '../../app/tools';
+import { stageSize, xform } from '../../app/view';
+import { clamp, corners, rectOfPoints } from '../../core/geom';
+import { isSoft, planFill } from './crop';
+import { AWAY, away, loadStatus, send, status } from './jobs';
+import { usual } from './words';
+
+/** The prompt at the selection. Not a dialog: everything else keeps working around it. */
+const open = signal<{ s: Session; n: number } | null>(null);
+const chosen = persisted('fillModel', '');
+const prompts = new WeakMap<Session, string>();
+let n = 0;
+/** Again while it is open: back to the text field. */
+export function openBar(s: Session): void {
+  if (!s.committed.peek().selection?.bounds()) { notify('Select the area to change first, or press Ctrl+A for the whole picture.'); return; }
+  open.value = { s, n: ++n };
+}
+effect(() => { const o = open.value; if (o && (session.value !== o.s || !o.s.committed.value.selection)) open.value = null; });
+
+export function Bar() {
+  const o = open.value;
+  return o && <Prompt key={o.s.id} s={o.s} n={o.n} />;
+}
+
+const GAP = 10, EDGE = 8;
+function Prompt({ s, n }: { s: Session; n: number }) {
+  const box = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null), [text, setText] = useState(prompts.get(s) ?? ''), [sending, setSending] = useState(false);
+  const d = s.committed.value, b = d.selection?.bounds(), st = status.value, view = xform(s.view.value, stageSize.value);
+  const model = st?.models.find(m => m.ready && m.id === chosen.value) ?? st?.models.find(m => m.ready);
+  const close = () => { open.value = null; };
+
+  // Before the next key can arrive, which would otherwise be a shortcut.
+  useLayoutEffect(() => { field.current!.focus(); field.current!.select(); }, [n]);
+  useEffect(() => {
+    void loadStatus();
+    const retry = setInterval(() => { if (!status.peek() || away.peek()) void loadStatus(); }, 5000);
+    // After a click on the canvas Esc still closes the bar, unless a stroke, transform or dialog took it.
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && e.target === document.body && !dialogs.peek().length) close(); };
+    addEventListener('keydown', esc);
+    return () => { clearInterval(retry); removeEventListener('keydown', esc); };
+  }, []);
+  // Under the selection, above it when there is no room, and always all of it on screen.
+  useLayoutEffect(() => {
+    if (!b) return;
+    const el = box.current!, w = el.offsetWidth, h = el.offsetHeight, r = rectOfPoints(corners(b).map(p => view.toScreen(p.x, p.y))), under = r.y + r.h + GAP, over = r.y - GAP - h;
+    el.style.left = `${clamp(r.x + (r.w - w) / 2, EDGE, Math.max(EDGE, view.w - w - EDGE))}px`;
+    el.style.top = `${clamp(under + h + EDGE <= view.h || over < EDGE ? under : over, EDGE, Math.max(EDGE, view.h - h - EDGE))}px`;
+  });
+  if (!b) return null;
+
+  const go = async () => {
+    if (!st || !model || sending || !ready()) return;
+    setSending(true);
+    const ok = await send(s, text.trim(), model.id, st);
+    setSending(false);
+    if (!ok) return;
+    if (open.peek()?.s === s) close();
+    notify('Working on it. You can keep editing.');
+  };
+  const problem = away.value ? AWAY : st && !model ? 'No model is installed yet.' : null;
+  return (
+    <div class="fill-bar" role="group" aria-label="Fill with a prompt" ref={box} inert={dialogs.value.length > 0} onPointerDown={e => e.stopPropagation()} onContextMenu={e => { if (e.target === field.current) e.stopPropagation(); }}
+      onKeyDown={e => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+        else if (e.key === 'Enter' && e.target === field.current && !e.isComposing) { e.preventDefault(); void go(); }
+        // Tab and the keys of a list or button mean themselves here, not the editor's shortcuts.
+        else if (e.key === 'Tab' || e.target !== field.current) e.stopPropagation();
+      }}>
+      <div>
+        <input type="text" ref={field} value={text} aria-label="What should be there" placeholder="What should be there? Empty removes it" maxLength={1000} spellcheck={false}
+          onInput={e => { setText(e.currentTarget.value); prompts.set(s, e.currentTarget.value); }} />
+        <select aria-label="Model" title={model?.note ?? 'Model'} value={model?.id} disabled={!st} onChange={e => { chosen.value = e.currentTarget.value; field.current!.focus(); }}>
+          {st ? st.models.map(m => <option key={m.id} value={m.id} disabled={!m.ready}>{usual(m, st.loaded)}</option>) : <option>Model</option>}
+        </select>
+        <button type="button" class="k-btn primary" disabled={!model || sending} onClick={go}>{sending ? 'Sending' : text.trim() ? 'Fill' : 'Remove'}</button>
+        <button type="button" class="k-x" aria-label="Close" onClick={close}>&times;</button>
+      </div>
+      {problem ? <p class="bad">{problem}</p> : st && isSoft(planFill(d, b, st)) && <p>This area is larger than the model draws. The result will be a bit soft.</p>}
+    </div>
+  );
+}

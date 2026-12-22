@@ -13,6 +13,7 @@ export interface Impl {
 }
 const impls = new Map<CommandId, Impl>();
 export const implement = (id: CommandId, impl: Impl | ((s: Session) => void | Promise<void>)) => { impls.set(id, typeof impl === 'function' ? { run: impl } : impl); };
+/** False for something this copy of Easel has switched off; menus and hotkeys leave it out. */
 export const implemented = (id: CommandId) => impls.has(id);
 export const isChecked = (id: CommandId) => impls.get(id)?.checked?.() ?? false;
 
@@ -50,7 +51,8 @@ export function commandFor(ch: string): CommandId | undefined {
     byChord = new Map();
     for (const [id, d] of Object.entries(TABLE)) for (const k of [...(d.keys ?? []), ...(fallbackKeys[id as CommandId] ?? [])]) byChord.set(k, id as CommandId);
   }
-  return byChord.get(ch);
+  const id = byChord.get(ch);
+  return id && implemented(id) ? id : undefined;
 }
 /** Browser tabs keep Ctrl+N/T/W for themselves; an installed app window or keyboard-locked fullscreen does not. */
 export const keysReserved = () => !(matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches || document.fullscreenElement);

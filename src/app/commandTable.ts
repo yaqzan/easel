@@ -30,6 +30,7 @@ export const TABLE = {
   'edit.clear': c('Clear', 'Delete', 'Backspace'),
   // --- paint
   'edit.fill': c('Fill...', 'Shift+F5', 'Shift+Backspace'),
+  'edit.promptFill': c('Fill with a Prompt...', 'Alt+G'), // only there when easel.config.js turns it on
   'edit.fillFg': c('Fill with Foreground', 'Alt+Backspace', 'Alt+Delete'),
   'edit.fillBg': c('Fill with Background', 'Ctrl+Backspace', 'Ctrl+Delete'),
   'edit.fillFgKeep': c('Fill Opaque Pixels with Foreground', 'Alt+Shift+Backspace', 'Alt+Shift+Delete'),
@@ -117,7 +118,7 @@ export const fallbackKeys: Partial<Record<CommandId, string[]>> = {
 export type MenuItem = CommandId | null | readonly [string, readonly MenuItem[]];
 export const MENUS: readonly (readonly [string, readonly MenuItem[]])[] = [
   ['File', ['file.new', 'file.open', null, 'file.save', 'file.saveAs', 'file.revert', null, 'file.export', 'file.quickExport', null, 'file.place', null, 'file.close']],
-  ['Edit', ['edit.undo', 'edit.redo', 'edit.toggleLast', null, 'edit.cut', 'edit.copy', 'edit.copyMerged', 'edit.paste', 'edit.pasteInPlace', 'edit.clear', null, 'edit.fill', 'edit.stroke', ['Quick Fill', ['edit.fillFg', 'edit.fillBg', 'edit.fillFgKeep', 'edit.fillBgKeep']], null, 'edit.freeTransform',
+  ['Edit', ['edit.undo', 'edit.redo', 'edit.toggleLast', null, 'edit.cut', 'edit.copy', 'edit.copyMerged', 'edit.paste', 'edit.pasteInPlace', 'edit.clear', null, 'edit.fill', 'edit.promptFill', 'edit.stroke', ['Quick Fill', ['edit.fillFg', 'edit.fillBg', 'edit.fillFgKeep', 'edit.fillBgKeep']], null, 'edit.freeTransform',
     ['Transform', ['edit.transformAgain', null, 'edit.scale', 'edit.rotate', 'edit.skew', 'edit.distort', 'edit.perspective', null, 'edit.rotate180', 'edit.rotateCW', 'edit.rotateCCW', null, 'edit.flipH', 'edit.flipV']]]],
   ['Image', [['Adjustments', ['adjust.brightness', 'adjust.levels', 'adjust.curves', 'adjust.exposure', null, 'adjust.vibrance', 'adjust.hueSat', 'adjust.colorBalance', 'adjust.blackWhite', 'adjust.photoFilter', 'adjust.channelMixer', null, 'adjust.invert', 'adjust.posterize', 'adjust.threshold', 'adjust.gradientMap', 'adjust.selectiveColor', null, 'adjust.shadowsHighlights', null, 'adjust.desaturate']],
     null, 'adjust.autoTone', 'adjust.autoContrast', 'adjust.autoColor', null, 'image.size', 'image.canvasSize', ['Image Rotation', ['image.rotate180', 'image.rotateCW', 'image.rotateCCW', 'image.rotateAny', null, 'image.flipH', 'image.flipV']], 'image.crop', 'image.trim', 'image.revealAll']],
