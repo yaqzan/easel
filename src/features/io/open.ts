@@ -38,7 +38,8 @@ async function alreadyOpen(h: FileSystemFileHandle): Promise<Session | null> {
   return null;
 }
 
-async function load(f: File, handle: FileSystemFileHandle | null): Promise<Session> {
+/** Read a file into a document, without showing it yet. */
+export async function load(f: File, handle: FileSystemFileHandle | null): Promise<Session> {
   let doc: Doc, thumb: Blob | null, lost: string[], notes: string[];
   if (await isPsd(f)) {
     const r = await openPsd(await f.arrayBuffer(), f.name);
@@ -57,6 +58,7 @@ async function load(f: File, handle: FileSystemFileHandle | null): Promise<Sessi
   const s = new Session(f.name, doc);
   s.file = handle;
   infoOf(s).lost = lost;
+  if (/\.(jpe?g|jfif)$/i.test(f.name)) infoOf(s).source = f;
   if (handle) void remember(handle, thumb, doc.width, doc.height);
   if (notes.length > 2) console.info(f.name, notes);
   if (notes.length) notify(notes.length > 2 ? `${notes[0]} There are ${notes.length - 1} more small differences.` : notes.join(' '));
@@ -87,20 +89,22 @@ async function sized(f: Blob): Promise<string> {
   return new XMLSerializer().serializeToString(svg);
 }
 
-/** Bring files into the open document as layers, shrunk to fit and centred, ready to be resized. */
+/** One picture as a new layer, shrunk to fit and centred. False if something else was running. */
+export async function placeOne(f: File, s: Session): Promise<boolean> {
+  const d = s.committed.peek(), box = { w: d.width, h: d.height };
+  const r = await job(`Placing ${f.name}`, async () => (await isPsd(f)) ? fixImage(await ask('flattenPsd', { buf: await f.arrayBuffer(), fit: box })) : decode(f, box));
+  if (!r) return false;
+  const now = s.committed.peek(), l = rasterLayer(baseOf(f.name), r.image.translate(Math.round((d.width - r.width) / 2), Math.round((d.height - r.height) / 2)));
+  s.editMask.value = false;
+  s.commit('Place', insertAbove(now, activeLayer(now)?.id ?? null, [l]));
+  return true;
+}
+/** Bring files into the open document as layers, ready to be resized. */
 export async function placeFiles(files: readonly File[], s: Session | null = session.peek()): Promise<void> {
   if (!s) return openFiles(files);
   let placed = 0;
   for (const f of files) {
-    try {
-      const d = s.committed.peek(), box = { w: d.width, h: d.height };
-      const r = await job(`Placing ${f.name}`, async () => (await isPsd(f)) ? fixImage(await ask('flattenPsd', { buf: await f.arrayBuffer(), fit: box })) : decode(f, box));
-      if (!r) return;
-      const now = s.committed.peek(), l = rasterLayer(baseOf(f.name), r.image.translate(Math.round((d.width - r.width) / 2), Math.round((d.height - r.height) / 2)));
-      s.editMask.value = false;
-      s.commit('Place', insertAbove(now, activeLayer(now)?.id ?? null, [l]));
-      placed++;
-    } catch (e) { console.error(e); notify(`Could not place "${f.name}". ${(e as Error).message}`, 'error'); }
+    try { if (!(await placeOne(f, s))) return; placed++; } catch (e) { console.error(e); notify(`Could not place "${f.name}". ${(e as Error).message}`, 'error'); }
   }
   if (placed === 1 && session.peek() === s && implemented('edit.freeTransform') && isEnabled('edit.freeTransform')) await run('edit.freeTransform');
 }

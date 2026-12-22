@@ -9,7 +9,10 @@ import './features/vector';
 import './features/adjust';
 import './features/filters';
 import './features/effects';
-import './features/io';
+import { api } from './features/io';
+import type { Config } from '../public/embed';
+import { connectHost } from './app/embed';
+import { plug } from './app/gateway';
 import * as model from './core/model';
 import { Session } from './app/session';
 import * as state from './app/state';
@@ -22,11 +25,30 @@ import { App } from './ui/App';
 import { watchDocuments } from './ui/documents';
 import { installHotkeys } from './ui/hotkeys';
 
-installHotkeys();
-watchDocuments();
-render(<App />, document.getElementById('app')!);
-
 /** Console and test hook: the whole app is drivable from here. */
-export const easel = { model, Session, state, tools, commands, view, composite, TileImage };
+export const easel = { model, Session, state, tools, commands, view, composite, TileImage, api };
 declare global { interface Window { easel: typeof easel } }
-window.easel = easel;
+
+const root = document.getElementById('app')!;
+/** The host's rules. Without them Easel doesn't start: better than saving things they would have stopped. */
+async function settings(): Promise<Config | null> {
+  try {
+    const { default: c } = await import(/* @vite-ignore */ new URL('easel.config.js', document.baseURI).href) as { default?: Config };
+    if (!c || typeof c !== 'object') throw new Error('It has no default export.');
+    return c;
+  } catch (e) {
+    console.error('easel.config.js', e);
+    render(<div class="no-start"><p>Easel's settings (easel.config.js) could not be read, so it did not start.</p><p class="dim">{(e as Error).message}</p><button type="button" class="k-btn" onClick={() => location.reload()}>Try again</button></div>, root);
+    return null;
+  }
+}
+const config = await settings();
+if (config) {
+  plug(config);
+  installHotkeys();
+  watchDocuments();
+  render(<App />, root);
+  window.easel = easel;
+  connectHost(api);
+  Promise.resolve(config.start?.(api)).catch((e: Error) => { console.error('easel.config.js start', e); state.notify(`Starting up failed. ${e.message}`, 'error'); });
+}

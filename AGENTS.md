@@ -39,6 +39,12 @@ gitignored. No machine paths or personal data in tracked files.
 - What an edit acts on (pixels / layer mask / quick mask) comes from `editTarget(session)`; respect the
   selection and transparency lock with `writeThrough` (`core/pixels.ts`).
 
+- **Two gates to the outside world.** In: `features/io/api.ts` (open, place, read...). Out: every file that leaves goes
+  through `judge()` then `offer()` in `app/gateway.ts`; never write a file around them. Hooks come from
+  `easel.config.js` (host) and `app/embed.ts` (the app around the frame, client in `public/embed.js`).
+  `public/embed.d.ts` is the public contract and README documents it: change all three together, and raise `VERSION`
+  in `embed.js` and `app/embed.ts` when old and new can't talk.
+
 ## Rules
 
 - The CPU compositor (`core/composite.ts`) and the GL renderer must agree within 2/255; the CPU one must

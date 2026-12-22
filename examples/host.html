@@ -1,0 +1,79 @@
+<!doctype html>
+<!--
+  A small app that uses Easel as its editor. It keeps files in memory, feeds them to Easel, and gets them back on
+  save, with a few rules in between. Run `npm run dev` and open http://localhost:5179/examples/host.html
+  (Easel itself then runs on 127.0.0.1, which the browser treats as another site: the same as in real life).
+  Point it at a hosted Easel with ?easel=https://your-easel.example/
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Picture library (an example app around Easel)</title>
+    <style>
+      body { margin: 0; height: 100vh; display: grid; grid-template-columns: 270px 1fr; font: 14px/1.5 system-ui, sans-serif; }
+      aside { padding: 14px; overflow: auto; border-right: 1px solid #ccc; }
+      button, input { font: inherit; } li { margin: 6px 0; } #log { font-size: 12px; white-space: pre-wrap; color: #555; }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <b>Library</b>
+      <ul id="files"></ul>
+      <p><input id="add" type="file" multiple /></p>
+      <p><label><input id="locked" type="checkbox" /> Library is read only</label></p>
+      <p><label><input id="pngOnly" type="checkbox" /> Store everything as PNG</label></p>
+      <p><button id="grab">Get a JPG of what's open</button></p>
+      <div id="log"></div>
+    </aside>
+    <main id="editor"></main>
+
+    <script type="module">
+      const at = new URL(new URLSearchParams(location.search).get('easel') ?? `http://127.0.0.1:${location.port}/`);
+      const { mountEasel } = await import(new URL('embed.js', at));
+      const $ = id => document.getElementById(id), library = new Map(); // id -> { name, blob }
+      const log = text => { $('log').textContent = `${text}\n${$('log').textContent}`; };
+
+      const easel = await mountEasel($('editor'), {
+        src: at.href,
+
+        // Rules. Runs before a file is made, for every way out: save, save as, export, read.
+        async beforeSave(file) {
+          log(`asked about ${file.name} (${file.reason}, ${file.width} x ${file.height})`);
+          if ($('locked').checked) return 'The library is read only.';
+          if ($('pngOnly').checked && file.reason !== 'export') return { format: 'png' };
+        },
+
+        // The output funnel. Exports stay with the user; everything else goes back into the library.
+        async save(file) {
+          if (file.reason === 'export') return false;
+          library.set(file.documentId, { name: file.name, blob: file.data });
+          draw();
+          return `${file.name} is back in the library.`;
+        },
+
+        onChange(docs) { log(docs.map(d => `${d.name}${d.dirty ? ' (unsaved)' : ''}`).join(', ') || 'nothing open'); },
+      });
+
+      // The input funnel.
+      const open = (id, { name, blob }) => easel.open({ id, name, data: blob }).catch(e => log(e.message));
+      function draw() {
+        $('files').replaceChildren(...[...library].map(([id, f]) => {
+          const li = document.createElement('li'), b = document.createElement('button');
+          b.textContent = `${f.name} (${Math.ceil(f.blob.size / 1024)} KB)`;
+          b.onclick = () => open(id, f);
+          li.append(b);
+          return li;
+        }));
+      }
+      $('add').onchange = e => { for (const f of e.target.files) library.set(crypto.randomUUID(), { name: f.name, blob: f }); draw(); };
+      $('grab').onclick = async () => { try { const f = await easel.read({ format: 'jpg', quality: 85 }); log(`got ${f.name}, ${f.data.size} bytes`); } catch (e) { log(e.message); } };
+
+      // Something to start with.
+      const c = new OffscreenCanvas(640, 400), g = c.getContext('2d');
+      g.fillStyle = '#2f6fb0'; g.fillRect(0, 0, 640, 400); g.fillStyle = '#ffd166'; g.beginPath(); g.arc(320, 200, 110, 0, 7); g.fill();
+      library.set('welcome', { name: 'welcome.png', blob: await c.convertToBlob() });
+      draw();
+      Object.assign(window, { easelClient: easel, library });
+    </script>
+  </body>
+</html>

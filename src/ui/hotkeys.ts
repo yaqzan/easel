@@ -115,6 +115,8 @@ export function installHotkeys(): void {
   const free = (el: Element | null) => el instanceof HTMLElement && !isText(el) && !el.closest('[role=dialog]');
   // A typed value belongs to what it was typed for, so it is committed before the press can select something else.
   addEventListener('pointerdown', e => {
+    // Embedded in another page, the canvas doesn't take the keyboard by itself: its presses are handled, not passed on.
+    if (!document.hasFocus()) window.focus();
     if (isText(document.activeElement) && !(e.target as Element).closest('[role=dialog],input,select,textarea,[contenteditable]')) (document.activeElement as HTMLElement).blur();
   }, true);
   addEventListener('mousedown', e => {

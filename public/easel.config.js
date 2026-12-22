@@ -1,0 +1,12 @@
+/**
+ * Settings for whoever hosts this copy of Easel. Read once, before Easel starts; if it can't be read, Easel
+ * doesn't start, so a typo can't switch your rules off. Nothing is set here by default.
+ * Every option, with examples: README, "Rules for your own copy".
+ *
+ * @type {import('./embed').Config}
+ */
+export default {
+  // beforeSave: r => (r.width * r.height > 50e6 ? 'Keep pictures under 50 megapixels.' : true),
+  // save: async f => { await fetch(`/files/${encodeURIComponent(f.name)}`, { method: 'PUT', body: f.data }); },
+  // start: async easel => { easel.open({ data: await (await fetch('/inbox/next')).blob(), name: 'next.psd' }); },
+};

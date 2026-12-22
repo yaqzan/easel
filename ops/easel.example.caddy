@@ -15,9 +15,13 @@ http://:5009 {
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
-		# Nothing may leave the page: images are opened, edited and saved locally.
-		Content-Security-Policy "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		# The page itself can't send pictures anywhere. frame-ancestors lists who may embed Easel (README, "Use Easel
+		# in your own app"): add their origins after 'self'. If a save hook in easel.config.js talks to another
+		# server, add that to connect-src.
+		Content-Security-Policy "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 	}
+	# Other sites load this script to embed Easel.
+	header /embed.js Access-Control-Allow-Origin *
 	header /manifest.webmanifest Content-Type application/manifest+json
 	# Hashed assets never change; everything else revalidates so a new build shows up at once.
 	@assets path /assets/*

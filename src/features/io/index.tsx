@@ -6,15 +6,16 @@ import { exportAs, quickExport } from './ExportDialog';
 import { pickFiles } from './files';
 import { newDocument } from './NewDialog';
 import { openFiles, placeFiles } from './open';
-import { close, revert, save, saveAs } from './save';
+import { close, revert, save } from './save';
 
 export { newDocument, openFiles, placeFiles };
+export { api } from './api';
 
 implement('file.new', newDocument);
 implement('file.open', async () => { const p = await pickFiles(true); await openFiles(p.map(x => x.file), p.map(x => x.handle)); });
 implement('file.place', async s => { const p = await pickFiles(true); await placeFiles(p.map(x => x.file), s); });
 implement('file.save', async s => { await save(s); });
-implement('file.saveAs', async s => { await saveAs(s); });
+implement('file.saveAs', async s => { await save(s, true); });
 implement('file.export', exportAs);
 implement('file.quickExport', quickExport);
 implement('file.revert', { run: revert, enabled: s => !!s.saved.value && s.dirty.value });
