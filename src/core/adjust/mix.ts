@@ -6,7 +6,7 @@ import { gradientRamp } from '../gradient';
 /**
  * Adjustments where channels affect each other. Each comes as a pair that must stay in step: a CPU
  * kernel (0..1 in, 0..1 out in `o`) and the same maths in GLSL reading the same parameters from uP.
- * As in tone.ts, the shapes follow published black-box measurements of Photoshop.
+ * As in tone.ts, the shapes are adapted from PhotoCraft (MIT, see public/licenses.txt).
  */
 export type Kernel = (r: number, g: number, b: number, o: Float64Array) => void;
 export interface Mix { key: string; glsl: string; params: number[]; kernel: Kernel }

@@ -3,8 +3,8 @@ import { clamp } from '../geom';
 
 /**
  * Tone adjustments: everything that is one curve per channel. Each builder returns 256-entry tables.
- * The shapes (Levels gamma toe, modern Brightness knee, Color Balance as levels, Exposure toe) follow
- * black-box measurements of Photoshop's output published by the PhotoCraft project, not guesses.
+ * The shapes (Levels gamma toe, modern Brightness knee, Color Balance as levels, Exposure toe) are adapted
+ * from PhotoCraft (MIT, see public/licenses.txt), which fitted them to Photoshop's measured output.
  */
 export type Table = Uint8Array;
 export type Tables = readonly [Table, Table, Table];
