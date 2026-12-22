@@ -39,6 +39,8 @@ function diff(a: TileImage, b: TileImage): Rect | null {
 const sameStyle = (a: LayerEffectsInfo | null, b: LayerEffectsInfo | null) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const alike = (a: Layer, b: Layer) => a.kind === b.kind && a.visible === b.visible && a.opacity === b.opacity && a.fill === b.fill && a.blend === b.blend && a.clip === b.clip && sameStyle(a.effects, b.effects);
 
+const dissolves = (ls: readonly Layer[]): boolean => ls.some(l => l.blend === 'dissolve' || (l.kind === 'group' && dissolves(l.children)));
+
 /** The one offset everything in `as` moved by to become `bs`. */
 function shift(as: readonly Layer[], bs: readonly Layer[]): Point | null {
   let d: Point | null = null;
@@ -54,7 +56,10 @@ function shift(as: readonly Layer[], bs: readonly Layer[]): Point | null {
     const b = bs[i];
     return alike(a, b) && image(effectiveMask(a), effectiveMask(b)) && (a.kind === 'group' ? b.kind === 'group' && go(a.children, b.children) : a.kind === 'adjustment' || (b.kind !== 'group' && b.kind !== 'adjustment' && image(a.image, b.image)));
   });
-  return go(as, bs) ? d : null;
+  // The dissolve pattern belongs to the canvas, so it doesn't travel with the layers.
+  if (!go(as, bs) || !d) return null;
+  const { x, y } = d as Point;
+  return (x || y) && dissolves(bs) ? null : { x, y };
 }
 /** Where the alpha of a layer inside a group can have changed. Too big is fine, too small is not. */
 function changed(a: Layer, b: Layer, reach: (l: Layer) => Rect | null): Rect | null {

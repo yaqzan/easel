@@ -22,7 +22,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   if ('drop' in m) { for (const id of m.drop) { const k = known.get(id); if (k?.layer) releaseShape(k.layer, k.canvas); known.delete(id); } return; }
   const old = m.first ? undefined : known.get(m.layer.id), sent = new Map(m.tiles), now: Known = { layer: null, canvas: m.canvas, tiles: new Map(), images: new Map(), said: new Map() };
   const image = (p: PackedImage): TileImage => {
-    const name = `${p.fill} ${p.ox} ${p.oy} ${p.ids}`;
+    const name = `${p.fill} ${p.ox} ${p.oy} ${p.keys} ${p.ids}`;
     let im = now.images.get(name) ?? old?.images.get(name);
     for (const id of p.ids) { const t = sent.get(id); now.tiles.set(id, t === null ? SOLID : t ?? now.tiles.get(id) ?? old!.tiles.get(id)!); }
     im ??= new TileImage(1, p.fill, new Map(p.keys.map((k, i) => [k, now.tiles.get(p.ids[i])!])), p.ox, p.oy);

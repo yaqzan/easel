@@ -14,6 +14,11 @@ gitignored. No machine paths or personal data in tracked files.
   This project's docs call for it: canvas code can't be checked any other way. `window.easel` exposes
   the whole app (`state`, `commands.run(id)`, `tools`, `view`, `model`, `composite`, `TileImage`).
 
+- `node tests/parity.mjs [url]`: GL against CPU compositor; run it after touching compositing, adjustments or styles.
+- **Deploy = `npm run build`**: Caddy serves `dist/` on 127.0.0.1:5009, the change is live at once.
+  `server.ps1 start|status|logs -Service easel` (web + tunnel); "Easel Watchdog" task every 5 min
+  (`ops/windows/install-tasks.ps1 -Controller <server.ps1>`).
+
 ## How it fits together
 
 - `src/core/`: pure logic, no DOM (except `vector.ts`, which needs a canvas). `src/app/`: state,
@@ -41,3 +46,11 @@ gitignored. No machine paths or personal data in tracked files.
 - On screen, layer styles are rendered in a worker (`render/styles.ts`): a layer keeps its last style until
   the new one is ready (`renderer.settled()`). Export and merge call `effectPasses` and get them at once.
 - No em-dashes in UI text. Plain words. Don't use Adobe names or marks in the UI.
+- The page must never send image data anywhere: the CSP in `ops/easel.example.caddy` enforces it. Keep the
+  gitignored `ops/easel.caddy` in step with the example.
+- Code adapted from elsewhere is credited in `public/licenses.txt` in the same commit.
+
+## Docs
+
+Known limits and what was never checked against the real thing: `.claude/docs/limits.md`.
+Kanban: vault `Engineering Wiki/Projects/Easel/`.

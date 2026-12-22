@@ -68,7 +68,7 @@ export function copy(s: Session): boolean {
     return setClip(cut(l.image, r, sel), 'copy');
   }
   const r = areaOf(d);
-  return setClip(cut(TileImage.from(4, r, compositeLayers(activeLayers(d), r)), r, sel), 'copy');
+  return setClip(cut(TileImage.from(4, r, compositeLayers(activeLayers(d), r, { canvas: docRect(d) })), r, sel), 'copy');
 }
 /** Runs beside the page, since flattening a big document takes seconds. Paste waits for it. */
 let merging: Promise<void> | null = null;

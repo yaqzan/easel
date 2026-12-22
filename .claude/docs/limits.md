@@ -1,0 +1,24 @@
+# Known limits (2026-12-22)
+
+## Kept in the file but not drawn
+Color Lookup layers, pattern overlays and pattern strokes, noise gradients (approximated), Blend If, knockout,
+bevel textures. Easel says so where the user would notice, and saving writes them back.
+
+## Lost on save, after a warning
+Saved selections (alpha channels), 16/32-bit depth, CMYK/Lab/indexed colour, smart objects whose pixels were
+edited, warp on re-edited text. The first overwrite lists what goes (`core/psd/losses.ts`, `features/io/save.tsx`).
+
+## Approximations, not measured against the original program
+Vibrance (positive), Shadows/Highlights, Auto Color, soft brush falloff, wand antialiasing, Smooth, Color Range
+falloff, layer style looks. `samples/sample.psd` has only normal-blend raster layers, so it proves the reader and
+basic compositing, not the other blend modes, groups, styles or adjustments. A PSD that uses those, with its
+stored composite, would be the way to check (`tests/composite.test.ts` shows how).
+
+## Browser
+- A tab never receives Ctrl+N, Ctrl+T, Ctrl+W; menus show Alt fallbacks (`fallbackKeys`). The installed app and
+  F11 (keyboard lock) do.
+- Saving in place needs the File System Access API (Chrome, Edge). Elsewhere Save downloads a copy.
+- Built and tested on Chromium only.
+
+## Slow spots
+Merge and full-canvas gradients on a 24 MP document take 1.5 to 2.6 s on the main thread. Oil Paint about 3 s at 11 MP.

@@ -3,7 +3,7 @@ import type { Session } from '../app/session';
 import { session, sessions } from '../app/state';
 import { xform } from '../app/view';
 import { translation, union, type Point, type Rect } from '../core/geom';
-import { cloneLayer, docRect, layerBounds, type Layer } from '../core/model';
+import { cloneLayer, docRect, layerBounds, walk, type Layer } from '../core/model';
 import { renderFill } from '../core/vector';
 import { addLayers, isBackground } from '../features/layers/ops';
 import { transformLayer } from '../features/transform/layers';
@@ -48,8 +48,13 @@ function drop({ from, layers, at }: Load, e: PointerEvent): void {
   const d = s.committed.peek(), box = layers.reduce<Rect | null>((r, l) => union(r, layerBounds(l)), null), mid = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 }), b = hit.getBoundingClientRect();
   const to = hit.matches('.stage') ? xform(s.view.peek()).toDoc(e.clientX - b.left, e.clientY - b.top) : mid(docRect(d)), grip = hit.matches('.stage') && at ? at : box && mid(box);
   const m = translation(grip ? Math.round(to.x - grip.x) : 0, grip ? Math.round(to.y - grip.y) : 0);
-  s.commit('Duplicate Layer', addLayers(d, layers.map(l => {
+  const added = addLayers(d, layers.map(l => {
     const c = transformLayer({ ...cloneLayer(l), ...(isBackground(from.committed.peek(), l) ? { lockAlpha: false, lockPosition: false } : {}) } as Layer, m);
     return c.kind === 'fill' ? { ...c, image: renderFill(c.content, docRect(d)) } : c;
-  })));
+  }));
+  // A smart object's contents are kept per file, not per layer, so they have to come along.
+  const need = new Set<string>(), have = d.psd?.linkedFiles ?? [];
+  walk(layers, l => { if (l.psd?.raw.placedLayer) need.add(l.psd.raw.placedLayer.id); });
+  const files = (from.committed.peek().psd?.linkedFiles ?? []).filter(f => need.has(f.id) && !have.some(h => h.id === f.id));
+  s.commit('Duplicate Layer', files.length ? { ...added, psd: { ...added.psd, linkedFiles: [...have, ...files] } } : added);
 }

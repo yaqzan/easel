@@ -37,7 +37,10 @@ export function carry(was: Layer, now: Layer, m: Mat3): Layer {
   if (!outline && !smart) return now;
   // The file's own compressed pixels are the old ones.
   const { rawData: _, ...raw } = p.raw, psd = { ...p, raw };
-  if (outline) { raw.vectorMask = { ...raw.vectorMask!, paths: transformPaths(raw.vectorMask!.paths, outline) }; psd.vectorMask = now.vectorMask!.image; }
+  if (outline) { raw.vectorMask = { ...raw.vectorMask!, paths: transformPaths(raw.vectorMask!.paths, outline) }; psd.vectorMask = now.vectorMask!.image;
+    const feather = raw.mask?.vectorMaskFeather;
+    if (feather) raw.mask = { ...raw.mask, vectorMaskFeather: feather * Math.sqrt(Math.abs(m[0] * m[4] - m[1] * m[3])) };
+  }
   if (smart) {
     const corners = (q: number[]) => q.flatMap((x, i) => { if (i % 2) return []; const r = apply(smart, x, q[i + 1]); return [r.x, r.y]; }), s = raw.placedLayer!;
     raw.placedLayer = { ...s, transform: corners(s.transform), ...(s.nonAffineTransform ? { nonAffineTransform: corners(s.nonAffineTransform) } : {}) };

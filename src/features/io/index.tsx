@@ -37,7 +37,7 @@ addEventListener('drop', async e => {
   const handles = await Promise.all(items.map(i => i.getAsFileSystemHandle?.().catch(() => null) ?? null));
   const good = files.flatMap((file, i) => (file && handles[i]?.kind !== 'directory' ? [{ file, handle: handles[i] as FileSystemFileHandle | null }] : []));
   if (!good.length) { notify('Drop files, not folders.'); return; }
-  if (onPicture && modal.peek()) { if (!modal.peek()!.autoCommit) { notify(`Finish or cancel ${modal.peek()!.name} first.`); return; } modal.peek()!.commit(); }
+  if (onPicture && modal.peek()) { if (!modal.peek()!.autoCommit) { notify(`Finish or cancel ${modal.peek()!.name} first.`); return; } await modal.peek()!.commit(); }
   await (onPicture ? placeFiles(good.map(g => g.file)) : openFiles(good.map(g => g.file), good.map(g => g.handle)));
 });
 

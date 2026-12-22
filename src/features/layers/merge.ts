@@ -9,16 +9,16 @@ import { baseIndex, deleteLayers, fixClips, hasBackground, isBackground, runTop 
 /** Merging goes through the reference compositor, so the result looks exactly like the layers did. */
 
 /** Everything a layer can paint, layer styles included, canvas or not. */
-export function paintedBounds(ls: readonly Layer[]): Rect | null {
+export function paintedBounds(ls: readonly Layer[], canvas?: Rect): Rect | null {
   let r: Rect | null = null;
   for (const l of ls) {
     if (!l.visible || l.kind === 'adjustment') continue;
-    r = union(r, l.kind === 'group' ? paintedBounds(l.children) : l.image.bounds());
-    if (l.effects && !l.effects.disabled) { const p = effectPasses(l); for (const e of [...p.below, ...p.above]) r = union(r, e.image.bounds()); }
+    r = union(r, l.kind === 'group' ? paintedBounds(l.children, canvas) : l.image.bounds());
+    if (l.effects && !l.effects.disabled) { const p = effectPasses(l, canvas); for (const e of [...p.below, ...p.above]) r = union(r, e.image.bounds()); }
   }
   return r;
 }
-const render = (ls: readonly Layer[], r: Rect | null = paintedBounds(ls)): TileImage => (r && !isEmpty(r) ? TileImage.from(4, outset(r), compositeLayers(ls, outset(r))) : TileImage.empty(4));
+const render = (d: Doc, ls: readonly Layer[], r: Rect | null = paintedBounds(ls, docRect(d))): TileImage => (r && !isEmpty(r) ? TileImage.from(4, outset(r), compositeLayers(ls, outset(r), { canvas: docRect(d) })) : TileImage.empty(4));
 
 /** Flatten `ls` (stacking order) into one layer that takes the topmost one's place, or the lowest one's. */
 function mergeSet(d: Doc, ls: readonly Layer[], name: string, at: 'top' | 'bottom'): Doc {
@@ -33,7 +33,7 @@ function mergeSet(d: Doc, ls: readonly Layer[], name: string, at: 'top' | 'botto
   });
   const onBackground = isBackground(d, low);
   const merged: RasterLayer = {
-    ...rasterLayer(name, render(parts, onBackground ? docRect(d) : undefined)), clip: at === 'top' ? where.clip && !baseIn : low.clip, label: where.label,
+    ...rasterLayer(name, render(d, parts, onBackground ? docRect(d) : undefined)), clip: at === 'top' ? where.clip && !baseIn : low.clip, label: where.label,
     blend: low.blend === 'pass through' ? 'normal' : low.blend, ...(onBackground ? { lockAlpha: true, lockPosition: true, name: 'Background' } : {}),
   };
   let next = updateLayer(d, where.id, () => merged);
@@ -70,14 +70,14 @@ export function mergeVisible(d: Doc): Doc | null {
   const low = d.layers.findIndex(l => l.visible);
   if (low < 0) return null;
   const onBg = low === 0 && hasBackground(d), named = findLayer(d, d.active.at(-1) ?? -1);
-  const merged = { ...rasterLayer(named?.name ?? 'Merged', render(d.layers, onBg ? docRect(d) : undefined)), ...(onBg ? { name: 'Background', lockAlpha: true, lockPosition: true } : {}) };
+  const merged = { ...rasterLayer(named?.name ?? 'Merged', render(d, d.layers, onBg ? docRect(d) : undefined)), ...(onBg ? { name: 'Background', lockAlpha: true, lockPosition: true } : {}) };
   const rest = hiddenOnly(d.layers);
   return fixClips({ ...insertAt({ ...d, layers: rest }, null, low, [merged]), active: [merged.id] });
 }
-export const stampImage = (d: Doc): TileImage => render(d.layers, docRect(d));
+export const stampImage = (d: Doc): TileImage => render(d, d.layers, docRect(d));
 
 export function flatten(d: Doc): Doc {
-  const r = docRect(d), px = compositeLayers(d.layers, r);
+  const r = docRect(d), px = compositeLayers(d.layers, r, { canvas: r });
   for (let i = 0; i < px.length; i += 4) {
     const a = px[i + 3];
     if (a === 255) continue;

@@ -88,6 +88,7 @@ export async function close(s: Session): Promise<boolean> {
   if (s.dirty.peek()) {
     const a = await openDialog<'save' | 'drop'>(p => <CloseDialog {...p} name={s.name.peek()} />);
     if (!a || (a === 'save' && !(await save(s)))) return false;
+    if (a === 'save' && s.dirty.peek()) { notify('Edited while saving, so it stays open. Save again to keep the last edits.'); return false; }
   }
   removeSession(s);
   return true;
