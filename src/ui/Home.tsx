@@ -1,3 +1,4 @@
+import { takesSaves } from '../app/gateway';
 import file from 'lucide-static/icons/file-plus-2.svg?raw';
 import folder from 'lucide-static/icons/folder-open.svg?raw';
 import type { ComponentType } from 'preact';
@@ -17,7 +18,7 @@ export function Home() {
           <button type="button" onClick={() => void run('file.new')}><Icon svg={file} size={22} /><span>New</span><kbd>{shortcutLabel('file.new')}</kbd></button>
           <button type="button" onClick={() => void run('file.open')}><Icon svg={folder} size={22} /><span>Open</span><kbd>{shortcutLabel('file.open')}</kbd></button>
         </div>
-        <p>Or drop a PSD or an image anywhere in this window. Files stay on this computer.</p>
+        <p>Or drop a PSD or an image anywhere in this window. {takesSaves() ? 'What you save goes to the app this editor belongs to.' : 'Files stay on this computer.'}</p>
         {Recent && <Recent />}
       </div>
     </div>

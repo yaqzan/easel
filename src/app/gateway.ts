@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals';
 import type { DocumentInfo, FileFormat, Hooks, Receipt, SaveRequest, Verdict } from '../../public/embed';
 
 /**
@@ -7,11 +8,11 @@ import type { DocumentInfo, FileFormat, Hooks, Receipt, SaveRequest, Verdict } f
  */
 export type { DocumentInfo, FileFormat, Hooks, SaveRequest };
 const FORMATS: readonly FileFormat[] = ['psd', 'psb', 'png', 'jpg', 'webp'];
-const hooks: Hooks[] = [];
-export const plug = (h: Hooks): void => { hooks.push(h); };
+const plugged = signal<readonly Hooks[]>([]);
+export const plug = (h: Hooks): void => { plugged.value = [...plugged.peek(), h]; };
 /** Somebody takes finished files, so there may be no need for a place on disk. */
-export const takesSaves = (): boolean => hooks.some(h => h.save);
-export const tellChange = (docs: DocumentInfo[]): void => { for (const h of hooks) try { h.onChange?.(docs); } catch (e) { console.error('onChange', e); } };
+export const takesSaves = (): boolean => plugged.value.some(h => h.save);
+export const tellChange = (docs: DocumentInfo[]): void => { for (const h of plugged.peek()) try { h.onChange?.(docs); } catch (e) { console.error('onChange', e); } };
 
 /** Hooks that haven't answered yet. While there are any, a call back into Easel would wait for itself. */
 let asking = 0;
@@ -32,7 +33,7 @@ const known = (f: string) => { if (!FORMATS.includes(f as FileFormat)) throw new
 export async function judge(request: SaveRequest): Promise<Approved | string> {
   known(request.format);
   let r: Approved = request;
-  for (const h of [...hooks].reverse()) {
+  for (const h of [...plugged.peek()].reverse()) {
     if (!h.beforeSave) continue;
     let v: Verdict;
     try {
@@ -46,7 +47,7 @@ export async function judge(request: SaveRequest): Promise<Approved | string> {
 }
 /** Offer a finished file to whoever takes them. False: nobody did. A string: stored, and what to tell the user. Throws when storing failed. */
 export async function offer({ quality: _, ...r }: Approved, data: Blob): Promise<false | string> {
-  for (const h of hooks) {
+  for (const h of plugged.peek()) {
     if (!h.save) continue;
     const v: Receipt = await ask(600, () => h.save!({ ...r, data }));
     if (v !== false) return typeof v === 'string' && v ? v : `Saved ${r.name}.`;
