@@ -12,8 +12,8 @@ import { TABLE, type CommandId } from '../../app/commandTable';
 import type { Session } from '../../app/session';
 import { notify, persisted, showExtras } from '../../app/state';
 import { borrowed, modal, registerTool, type ToolEvent } from '../../app/tools';
-import { xform } from '../../app/view';
-import { corners, translation, type Rect } from '../../core/geom';
+import { panBy, xform } from '../../app/view';
+import { contains, corners, translation, type Rect } from '../../core/geom';
 import { activeLayer, activeLayers, cloneLayer, locate, rasterLayer, setImage, walk, type Doc, type Layer, type RasterLayer } from '../../core/model';
 import { Btn, Check, Sel } from '../../ui/kit';
 import { openMenu } from '../../ui/Menu';
@@ -100,6 +100,14 @@ interface Drag { s: Session; from: ToolEvent; what: Load; t: Targets; dx: number
 let refusal: string | null = null;
 /** Where the button went down, until it moves; and what to do if it never does. */
 let press: ToolEvent | null = null, click: (() => void) | null = null;
+/** Pushing the canvas around: the last pointer position. */
+let pan: ToolEvent | null = null;
+/** What a press here would take hold of. The gaps between the letters of selected text count as the text. */
+function under(d: Doc, e: ToolEvent): Layer | null {
+  const hit = pickLayer(d, e.x, e.y, pickKind.peek() === 'group');
+  if (hit) return hit;
+  return activeLayers(d).find(l => { const b = l.kind === 'text' && l.visible && !l.lockPosition && l.image.bounds(); return b && contains(b, e.x, e.y); }) ?? null;
+}
 /** Is the layer, or a group it is in, selected? */
 function selected(d: Doc, l: Layer): boolean {
   for (let at = locate(d, l.id); at; at = at.parent && locate(d, at.parent.id)) if (d.active.includes(at.layer.id)) return true;
@@ -126,7 +134,7 @@ function step(d: Drag): void {
   d.dx = dx; d.dy = dy;
   d.s.preview(d.what.at(dx, dy, false));
 }
-const drop = () => { drag?.s.preview(null); drag = null; refusal = null; press = click = null; };
+const drop = () => { drag?.s.preview(null); drag = null; refusal = null; press = click = pan = null; };
 
 const ALIGN: [CommandId, string][] = [['layer.alignLeft', alignLeft], ['layer.alignCenterH', alignH], ['layer.alignRight', alignRight], ['layer.alignTop', alignTop], ['layer.alignCenterV', alignV], ['layer.alignBottom', alignBottom], ['layer.distributeH', distH], ['layer.distributeV', distV]];
 const Options = () => <>
@@ -145,7 +153,7 @@ function box(s: Session): Rect | null {
 let cursor: string | null = null, burst = { at: 0, n: 0 };
 
 registerTool({
-  id: 'move', name: 'Move Tool', group: 'move', icon: moveIcon, Options, cursor: () => cursor ?? 'move',
+  id: 'move', name: 'Move Tool', group: 'move', icon: moveIcon, Options, cursor: () => (pan ? 'grabbing' : cursor ?? 'move'),
   down(e, s) {
     if (modal.peek()) return;
     if (e.button) {
@@ -160,12 +168,16 @@ registerTool({
     const flip = e.ctrl && borrowed.peek() !== 'move', auto = d.selection ? flip : autoSelect.peek() !== flip;
     click = null;
     if (auto && !s.quickMask.peek()) {
-      const hit = pickLayer(d, e.x, e.y, pickKind.peek() === 'group'), locked = hit ? null : layersAt(d, e.x, e.y)[0];
+      const hit = under(d, e);
       const on = (ids: readonly number[]) => () => s.setActive(ids);
       if (!hit) {
-        // Nothing here can move. A drag still moves what is selected; only a click selects what is here.
-        if (!d.active.length && locked) s.setActive([locked.id]);
-        else if (locked && !e.shift && !e.alt) click = on([locked.id]);
+        // Background: a drag pushes the whole canvas around, a click selects what is here. With a key held it's still about the selected layers.
+        if (!e.shift && !e.alt && !flip) {
+          const locked = layersAt(d, e.x, e.y)[0];
+          if (locked) click = on([locked.id]);
+          press = pan = e;
+          return;
+        }
       } else if (selected(d, hit)) {
         // Part of the selection already: a drag takes all of it along, a click narrows it down.
         if (e.shift) { if (d.active.includes(hit.id)) click = on(d.active.filter(i => i !== hit.id)); }
@@ -180,6 +192,7 @@ registerTool({
   move(e, s) {
     if (forward) { forward.move(e, s); return; }
     if (press && Math.hypot(e.sx - press.sx, e.sy - press.sy) >= 3) { press = click = null; if (refusal) notify(refusal); refusal = null; }
+    if (pan) { if (!press) { panBy(s, e.sx - pan.sx, e.sy - pan.sy); pan = e; } return; }
     const d = drag;
     if (!d) return;
     d.last = e;
@@ -197,7 +210,11 @@ registerTool({
   },
   cancel(s) { if (forward) { forward.cancel(s); forward = null; } drop(); },
   deactivate: drop,
-  hover(e, s) { cursor = box(s) ? handleCursor(e, s) : null; },
+  hover(e, s) {
+    cursor = box(s) ? handleCursor(e, s) : null;
+    const d = s.committed.peek();
+    if (!cursor && autoSelect.peek() && !d.selection && !modal.peek() && !s.quickMask.peek() && !e.shift && !e.alt && !e.ctrl && !under(d, e)) cursor = 'grab';
+  },
   key(e, s) {
     const dir = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
     if (e.key === 'Escape' && drag) { drop(); return true; }
