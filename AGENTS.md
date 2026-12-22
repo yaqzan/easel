@@ -1,0 +1,38 @@
+# Easel
+
+A layered photo editor in the browser: Photoshop's layout, tools and hotkeys, opens and saves PSD.
+Everything runs client-side; files never leave the machine. TypeScript + Vite + Preact (signals), no
+backend. The owner's instance: https://easel.yaqzan.dev.
+
+**Public repo.** `samples/` (personal PSDs), `ops/cloudflared-config.yml` and `ops/easel.caddy` are
+gitignored. No machine paths or personal data in tracked files.
+
+## Commands
+
+- `npm run dev`: http://127.0.0.1:5179. `npm run check` (types), `npm test`, `npm run build` (to `dist/`).
+- `node tests/smoke.mjs <url> <out.png|-> [js or file.js]`: drive the running app headless (WebGL works).
+  This project's docs call for it: canvas code can't be checked any other way. `window.easel` exposes
+  the whole app (`state`, `commands.run(id)`, `tools`, `view`, `model`, `composite`, `TileImage`).
+
+## How it fits together
+
+- `src/core/`: pure logic, no DOM (except `vector.ts`, which needs a canvas). `src/app/`: state,
+  sessions/undo, command table, tool registry, dialogs. `src/render/`: WebGL2 compositor. `src/ui/`:
+  shell. `src/features/<x>/`: tools, commands and dialogs for one area, registered from its `index.ts(x)`.
+- **Documents are immutable.** An edit builds a new `Doc` and calls `session.commit(label, doc)`;
+  live feedback is `session.preview(doc)`. Layer selection, visibility and group folding use
+  `session.amend` / `setActive` (no undo step).
+- **`TileImage` is the only pixel store**: sparse 256px copy-on-write tiles, straight RGBA (ch 4) or
+  coverage (ch 1). Never mutate a tile in place: undo, the GPU cache and other layers share it, and
+  array identity is how the renderer knows what changed.
+- **PSD-native settings**: effects, adjustments, text and vectors use ag-psd's own types.
+- **`src/app/commandTable.ts` is the single list** of commands, hotkeys and menus. Implement with
+  `implement(id, ...)`. `tests/commands.test.ts` enforces it.
+- What an edit acts on (pixels / layer mask / quick mask) comes from `editTarget(session)`; respect the
+  selection and transparency lock with `writeThrough` (`core/pixels.ts`).
+
+## Rules
+
+- The CPU compositor (`core/composite.ts`) and the GL renderer must agree within 2/255; the CPU one must
+  match Photoshop's own composite. Change both together.
+- No em-dashes in UI text. Plain words. Don't use Adobe names or marks in the UI.

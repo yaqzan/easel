@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+ops/windows/logs/
+# Machine config (holds the tunnel UUID)
+ops/cloudflared-config.yml
+ops/easel.caddy
+# Personal sample files for tests
+samples/
+.claude/settings.local.json

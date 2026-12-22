@@ -1,0 +1,31 @@
+{
+  "name": "easel",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A layered photo editor that runs in the browser and reads and writes PSD files.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5179 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.12.0",
+    "ag-psd": "^34.2.8",
+    "lucide-static": "^1.95.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "@types/wicg-file-system-access": "^2023.10.7",
+    "playwright": "^1.58.2",
+    "pngjs": "^7.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
