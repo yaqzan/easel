@@ -82,7 +82,25 @@ export function Dialog({ title, onOk, onCancel, okLabel = 'OK', okDisabled, chil
   useEffect(() => {
     const el = ref.current!, was = document.activeElement as HTMLElement | null;
     (el.querySelector<HTMLElement>('[autofocus]') ?? el.querySelector<HTMLElement>('.k-dlg-body input:not([type=range]):not([type=checkbox])') ?? el).focus();
-    return () => was?.focus?.();
+    // Back to the field that opened it (a dialog's, say); a panel button must not keep the keyboard.
+    return () => { if (was?.closest('[role=dialog]') || was?.matches('textarea,[contenteditable]')) was.focus(); };
+  }, []);
+  const keys = (e: KeyboardEvent) => {
+    const at = e.target as HTMLElement;
+    if (e.key === 'Escape') { e.stopPropagation(); onCancel(); }
+    else if (e.key === 'Tab') {
+      // Tab goes round inside the dialog instead of wandering into the panels behind it.
+      const all = [...ref.current!.querySelectorAll<HTMLElement>('input,select,textarea,button:not(.k-x),[tabindex="0"]')].filter(x => !(x as HTMLInputElement).disabled && x.offsetParent), i = all.indexOf(document.activeElement as HTMLElement);
+      if (all.length && (i < 0 || (e.shiftKey ? i === 0 : i === all.length - 1))) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+    } else if (e.key === 'Enter' && onOk && !okDisabled && !at.matches('textarea,button,select')) { e.preventDefault(); e.stopPropagation(); at.blur?.(); onOk(); }
+  };
+  // Clicking the canvas takes focus off the dialog; its keys keep working for the topmost one.
+  const live = useRef(keys);
+  live.current = keys;
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { if (e.target === document.body && [...document.querySelectorAll('.k-dlg')].at(-1) === ref.current) live.current(e); };
+    document.addEventListener('keydown', on);
+    return () => document.removeEventListener('keydown', on);
   }, []);
   const drag = (e: TargetedPointerEvent<HTMLElement>) => {
     const t = e.currentTarget, x = e.clientX - pos.x, y = e.clientY - pos.y;
@@ -93,11 +111,7 @@ export function Dialog({ title, onOk, onCancel, okLabel = 'OK', okDisabled, chil
   };
   return (
     <div class={`k-dlg-wrap${modeless ? ' modeless' : ''}`}>
-      <div class="k-dlg" ref={ref} tabIndex={-1} role="dialog" aria-label={title} style={{ width, transform: `translate(${pos.x}px,${pos.y}px)` }}
-        onKeyDown={e => {
-          if (e.key === 'Escape') { e.stopPropagation(); onCancel(); }
-          else if (e.key === 'Enter' && onOk && !okDisabled && !(e.target as HTMLElement).matches('textarea,button,select')) { e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement).blur?.(); onOk(); }
-        }}>
+      <div class="k-dlg" ref={ref} tabIndex={-1} role="dialog" aria-label={title} style={{ width, transform: `translate(${pos.x}px,${pos.y}px)` }} onKeyDown={keys}>
         <header onPointerDown={drag}><span>{title}</span><button type="button" class="k-x" aria-label="Close" onClick={onCancel}>&times;</button></header>
         <div class="k-dlg-main">
           <div class="k-dlg-body">{children}</div>

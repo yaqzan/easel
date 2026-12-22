@@ -28,7 +28,7 @@ function box(s: Float32Array, d: Float32Array, len: number, lines: number, r: nu
   const k = 1 / (2 * r + 1);
   for (let l = 0; l < lines; l++) {
     const o = l * stride, first = s[o], last = s[o + (len - 1) * step];
-    let sum = first * (r + 1);
+    let sum = first * r;
     for (let i = 0; i < r; i++) sum += i < len ? s[o + i * step] : last;
     for (let i = 0; i < len; i++) {
       sum += i + r < len ? s[o + (i + r) * step] : last;

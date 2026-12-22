@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import './ui/px';
 import './ui/style.css';
 import './features/layers';
 import './features/select';
@@ -18,9 +19,11 @@ import * as view from './app/view';
 import * as composite from './core/composite';
 import { TileImage } from './core/tiles';
 import { App } from './ui/App';
+import { watchDocuments } from './ui/documents';
 import { installHotkeys } from './ui/hotkeys';
 
 installHotkeys();
+watchDocuments();
 render(<App />, document.getElementById('app')!);
 
 /** Console and test hook: the whole app is drivable from here. */

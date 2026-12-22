@@ -1,11 +1,5 @@
-import type { BezierPath, LayerTextData, Shape, VectorContent } from './model';
-import type { Rect } from './geom';
-import { TileImage } from './tiles';
-
-/** Rasterisers for text, shapes and paths. They use an OffscreenCanvas, so browser only. STUB. */
-/** Antialiased coverage (ch 1) of paths, limited to clip. `fill` 255 inverts nothing: it is just the value outside clip. */
-export const rasterizePaths = (_p: readonly BezierPath[], _clip: Rect, fill = 0): TileImage => TileImage.empty(1, fill);
-export const renderShape = (_s: Shape): TileImage => TileImage.empty(4);
-export const renderText = (_t: LayerTextData): TileImage => TileImage.empty(4);
-/** Fill layer content covering r. */
-export const renderFill = (_c: VectorContent, _r: Rect): TileImage => TileImage.empty(4);
+/** Rasterisers and geometry for text, shapes and paths. They draw on an OffscreenCanvas, so browser or worker only. */
+export { renderFill, renderShape, rasterizePaths, strokePaths, tint, type StrokeStyle } from './vector/raster';
+export { cubicAt, ellipsePath, insertKnot, knot, linePath, livePaths, liveShape, nearestOnPaths, pathBounds, polygonPath, rectPath, segments, transformPaths } from './vector/paths';
+export { caretAt, clearTextCaches, commonStyle, hitText, layoutText, lineEnds, moveLine, paraAt, paraRange, renderText, replaceText, selectionRects, stops, styleAt, styleRange, textBounds, textMatrix, textScale, textToDoc } from './vector/text';
+export { facesOf, fontFace, fontFamilies, fontInstalled, hasLocalFonts, psName, quote, setLocalFonts, type Face } from './vector/fonts';

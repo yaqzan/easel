@@ -23,7 +23,7 @@ export interface LayerMask {
  * vector/text/smart-object data in `raw` is only still true while layer.image === psd.image
  * (io checks this on save), so pixel tools never need to clear anything.
  */
-export interface PsdPassthrough { raw: PsdLayer; image: TileImage | null; smartObject?: boolean }
+export interface PsdPassthrough { raw: PsdLayer; image: TileImage | null; smartObject?: boolean; /** Mask pixels at import, same idea as `image`. */ mask?: TileImage; vectorMask?: TileImage }
 
 export interface LayerBase {
   readonly id: number;
@@ -47,13 +47,13 @@ export interface LayerBase {
 export interface RasterLayer extends LayerBase { kind: 'raster'; image: TileImage }
 /** image is a cache of the rendered text; regenerate it whenever `text` changes. */
 export interface TextLayer extends LayerBase { kind: 'text'; image: TileImage; text: LayerTextData }
-export interface ShapeStroke { color: RGB; width: number; align: 'inside' | 'center' | 'outside'; dash?: number[] }
+export interface ShapeStroke { color: RGB; width: number; align: 'inside' | 'center' | 'outside'; /** Dash, gap, ... in multiples of the width, as PSD stores them. */ dash?: number[] }
 export interface Shape {
   paths: BezierPath[];
   fill: VectorContent | null;
   stroke: ShapeStroke | null;
   /** Parametric source, when the paths came from a shape tool. */
-  live?: { type: 'rect' | 'ellipse' | 'polygon' | 'line'; rect: Rect; radius?: number; sides?: number };
+  live?: { type: 'rect' | 'ellipse' | 'polygon' | 'line'; rect: Rect; radius?: number; sides?: number; /** Star: inner radius / outer radius. */ star?: number };
 }
 export interface ShapeLayer extends LayerBase { kind: 'shape'; image: TileImage; shape: Shape }
 /** Solid colour / gradient fill layer. image covers the canvas. */

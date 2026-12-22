@@ -26,7 +26,8 @@ export function editTarget(s: Session, d: Doc = s.committed.peek()): EditTarget 
   }
   const l = activeLayer(d);
   if (!l || d.active.length !== 1) return d.active.length > 1 ? 'Select a single layer first.' : 'Select a layer first.';
-  if (s.editMask.peek() && l.mask) return { kind: 'mask', layerId: l.id, image: l.mask.image, lockAlpha: false, selection: d.selection, put: (x, image) => updateLayer(x, l.id, o => ({ ...o, mask: o.mask && { ...o.mask, image } })) };
+  // Adjustment and fill layers have nothing else to edit, so their mask is the target without having to pick it.
+  if (l.mask && (s.editMask.peek() || l.kind === 'adjustment' || l.kind === 'fill')) return { kind: 'mask', layerId: l.id, image: l.mask.image, lockAlpha: false, selection: d.selection, put: (x, image) => updateLayer(x, l.id, o => ({ ...o, mask: o.mask && { ...o.mask, image } })) };
   if (!hasPixels(l)) return `"${l.name}" has no pixels. Select a pixel layer or its mask.`;
   if (l.kind !== 'raster') return `"${l.name}" is a ${l.kind} layer. Rasterize it first (Layer > Rasterize Layer).`;
   if (l.lockPixels) return `"${l.name}" is locked.`;
