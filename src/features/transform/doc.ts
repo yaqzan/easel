@@ -9,7 +9,7 @@ import { TileImage } from '../../core/tiles';
 import { renderFill, transformPaths } from '../../core/vector';
 import { pasteOver } from './float';
 import { hasBackground } from '../layers/ops';
-import { transformLayers } from './layers';
+import { carry, transformLayers } from './layers';
 import { transformImages } from './pool';
 
 export interface CanvasOptions {
@@ -32,10 +32,10 @@ export function sizeProblem(w: number, h: number): string | null {
 /** Send the whole document through m onto a new canvas: every layer, mask, guide, path and the selection. */
 export async function transformDoc(d: Doc, m: Mat3, width: number, height: number, o: CanvasOptions = {}): Promise<Doc> {
   const canvas = { x: 0, y: 0, w: width, h: height }, q = o.q ?? 'bicubic';
-  const cropped = (l: Layer): Layer => ({
+  const cropped = (l: Layer): Layer => carry(l, {
     ...l, ...(l.kind === 'group' ? { children: l.children.map(cropped) } : l.kind === 'raster' ? { image: l.image.crop(canvas) } : null),
     mask: l.mask && { ...l.mask, image: l.mask.image.crop(canvas) }, vectorMask: l.vectorMask && { ...l.vectorMask, image: l.vectorMask.image.crop(canvas) },
-  } as Layer);
+  } as Layer, translation(0, 0));
   const [moved, sel] = await Promise.all([
     transformLayers(d.layers, m, q, { allMasks: true, styles: o.styles, clip: o.crop ? canvas : undefined }),
     d.selection && !o.deselect ? transformImages([{ img: d.selection, m, q: 'bilinear', clip: canvas }]) : null,

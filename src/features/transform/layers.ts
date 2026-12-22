@@ -1,6 +1,7 @@
 import type { LayerEffectsInfo, LayerTextData } from 'ag-psd';
-import { apply, integerTranslation, isAffine, mul, type Mat3, type Rect } from '../../core/geom';
+import { apply, integerTranslation, isAffine, mul, translation, type Mat3, type Rect } from '../../core/geom';
 import { locate, mapLayers, walk, type Doc, type Layer, type LayerMask, type Shape } from '../../core/model';
+import { shiftOf } from '../../core/psd/losses';
 import { transformImage, type ResizeMethod } from '../../core/resample';
 import type { TileImage } from '../../core/tiles';
 import { renderShape, renderText, textMatrix, transformPaths } from '../../core/vector';
@@ -19,7 +20,33 @@ export interface TransformOptions {
 }
 
 /** Transform a layer (groups recursively, linked masks included). Text and shapes stay editable and are redrawn sharp. */
-export function transformLayer(l: Layer, m: Mat3, q: ResizeMethod = 'bicubic', o: TransformOptions = {}): Layer {
+export const transformLayer = (l: Layer, m: Mat3, q: ResizeMethod = 'bicubic', o: TransformOptions = {}): Layer => carry(l, transformed(l, m, q, o), m);
+/**
+ * What a PSD keeps beside the pixels (a vector mask's outline, a smart object's corners) goes through the same
+ * matrix, so saving can still write it. Moves need nothing: saving follows those by itself.
+ */
+export function carry(was: Layer, now: Layer, m: Mat3): Layer {
+  const p = was.psd;
+  if (!p || !isAffine(m)) return now;
+  const track = (from: TileImage | null | undefined, a: TileImage | null | undefined, b: TileImage | null | undefined) => {
+    const by = from && a && b && !shiftOf(from, b) ? shiftOf(from, a) : null;
+    return by && mul(m, translation(by.x, by.y));
+  };
+  const outline = p.raw.vectorMask && track(p.vectorMask, was.vectorMask?.image, now.vectorMask?.image);
+  const smart = p.smartObject && p.raw.placedLayer && was.kind === 'raster' && now.kind === 'raster' ? track(p.image, was.image, now.image) : null;
+  if (!outline && !smart) return now;
+  // The file's own compressed pixels are the old ones.
+  const { rawData: _, ...raw } = p.raw, psd = { ...p, raw };
+  if (outline) { raw.vectorMask = { ...raw.vectorMask!, paths: transformPaths(raw.vectorMask!.paths, outline) }; psd.vectorMask = now.vectorMask!.image; }
+  if (smart) {
+    const corners = (q: number[]) => q.flatMap((x, i) => { if (i % 2) return []; const r = apply(smart, x, q[i + 1]); return [r.x, r.y]; }), s = raw.placedLayer!;
+    raw.placedLayer = { ...s, transform: corners(s.transform), ...(s.nonAffineTransform ? { nonAffineTransform: corners(s.nonAffineTransform) } : {}) };
+    if (raw.referencePoint) raw.referencePoint = apply(smart, raw.referencePoint.x, raw.referencePoint.y);
+    psd.image = (now as { image: TileImage }).image;
+  }
+  return { ...now, psd };
+}
+function transformed(l: Layer, m: Mat3, q: ResizeMethod, o: TransformOptions): Layer {
   const sample = o.sample ?? ((i: TileImage) => transformImage(i, m, q, o.clip));
   const base = {
     mask: l.mask && (l.mask.linked || o.allMasks) ? { ...l.mask, image: sample(l.mask.image) } : l.mask,

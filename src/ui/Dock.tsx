@@ -1,5 +1,7 @@
 import chevron from 'lucide-static/icons/chevron-down.svg?raw';
+import { useSignalEffect } from '@preact/signals';
 import type { ComponentType } from 'preact';
+import { useRef } from 'preact/hooks';
 import { dialogs } from '../app/dialogs';
 import { LayersPanel } from '../features/layers/Panel';
 import { ColorPanel, SwatchesPanel } from './Color';
@@ -13,9 +15,11 @@ const PANELS: Record<PanelId, ComponentType> = { color: ColorPanel, swatches: Sw
 
 /** Right-hand panels: tabbed groups. Drag the left edge for width, the gaps for height; double-click a tab folds its group. */
 export function Dock() {
-  const d = dock.value;
+  const d = dock.value, ref = useRef<HTMLElement>(null);
+  // Not read while rendering: that would keep a closed document's panels, and all its pixels, alive.
+  useSignalEffect(() => { const el = ref.current; if (el) el.inert = dialogs.value.length > 0; });
   return (
-    <aside class="dock" inert={dialogs.value.length > 0} style={{ width: d.width }}>
+    <aside class="dock" ref={ref} style={{ width: d.width }}>
       <div class="dock-edge" onPointerDown={e => {
         const el = e.currentTarget, x = e.clientX, w = d.width;
         el.setPointerCapture(e.pointerId);

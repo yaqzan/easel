@@ -74,10 +74,10 @@ export const visibleIn = (img: TileImage, sel: TileImage) => { const a = img.bou
  * Moving a selection twice must not dig a second hole. Remembered by document identity: it only
  * counts while the very state we produced is still current, so undo or any other edit ends the float.
  */
-let last: { doc: Doc; id: number; f: Float; sel: TileImage } | null = null;
-export const remember = (doc: Doc, id: number, f: Float, sel: TileImage) => { last = { doc, id, f, sel }; };
+const floats = new WeakMap<Doc, { id: number; f: Float; sel: TileImage }>();
+export const remember = (doc: Doc, id: number, f: Float, sel: TileImage) => { floats.set(doc, { id, f, sel }); };
 export function lift(d: Doc, l: RasterLayer, copy = false): Float {
-  const same = last && last.doc === d && last.id === l.id && last.sel === d.selection ? last.f : null;
+  const last = floats.get(d), same = last && last.id === l.id && last.sel === d.selection ? last.f : null;
   if (copy) return { hole: l.image, image: same?.image ?? cut(l.image, d.selection!, null).image };
   return same ?? cut(l.image, d.selection!, l.lockAlpha ? bg.peek() : null);
 }

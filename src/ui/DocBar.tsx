@@ -3,6 +3,7 @@ import { run } from '../app/commands';
 import type { Session } from '../app/session';
 import { dialogs } from '../app/dialogs';
 import { busy, notice, session, sessions } from '../app/state';
+import { modal } from '../app/tools';
 import { zoomAt } from '../app/view';
 import { activeLayer } from '../core/model';
 import { switchTo } from './documents';
@@ -12,7 +13,7 @@ const close = (s: Session) => { if (switchTo(s)) void run('file.close'); };
 
 function Tab({ s }: { s: Session }) {
   const on = session.value === s, l = activeLayer(s.doc.value), part = s.quickMask.value ? 'Quick Mask/8' : s.editMask.value && l?.mask ? 'Layer Mask/8' : 'RGB/8';
-  const text = `${s.name.value} @ ${pct(s.view.value.zoom)}% (${l ? `${l.name.length > 26 ? `${l.name.slice(0, 25)}...` : l.name}, ` : ''}${part})${s.dirty.value ? ' *' : ''}`;
+  const text = `${s.name.value} @ ${pct(s.view.value.zoom)}% (${l ? `${l.name.length > 26 ? `${l.name.slice(0, 25)}...` : l.name}, ` : ''}${part})${s.dirty.value || (on && modal.value) ? ' *' : ''}`;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { if (on) ref.current!.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [on, text]);
   return (

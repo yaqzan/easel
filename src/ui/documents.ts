@@ -35,5 +35,5 @@ export function watchDocuments(): void {
     shown = s;
     if (s) currentTool()?.activate?.(s);
   });
-  effect(() => { const s = session.value; document.title = s ? `${s.name.value}${s.dirty.value ? ' *' : ''} - Easel` : 'Easel'; });
+  effect(() => { const s = session.value; document.title = s ? `${s.name.value}${s.dirty.value || modal.value ? ' *' : ''} - Easel` : 'Easel'; });
 }

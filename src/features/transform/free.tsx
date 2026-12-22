@@ -104,9 +104,9 @@ const slowly = <T,>(box: Rect, m: Mat3, fn: () => Promise<T>) => { const o = bou
 interface Live { s: Session; base: Doc; /** Place in history it started from. */ at: number; t: Target; mode: Mode; back: string; undo: Shape[]; busy: boolean; editing: boolean }
 const live = signal<Live | null>(null), shape = signal<Shape | null>(null), mode = signal<Mode>('free');
 /** For Transform Again: the matrix with the reference point at the origin. */
-let again: { n: Mat3; ref: Point; rel: Point; ids: string; doc: Doc; label: string } | null = null;
+let again: { n: Mat3; ref: Point; rel: Point; ids: string; doc: WeakRef<Doc>; label: string } | null = null;
 const noteAgain = (m: Mat3, ref: Point, box: Rect, ids: number[], doc: Doc, label: string) => {
-  again = { n: mul(translation(-ref.x, -ref.y), mul(m, translation(ref.x, ref.y))), ref: apply(m, ref.x, ref.y), rel: { x: (ref.x - box.x) / box.w, y: (ref.y - box.y) / box.h }, ids: ids.join(), doc, label };
+  again = { n: mul(translation(-ref.x, -ref.y), mul(m, translation(ref.x, ref.y))), ref: apply(m, ref.x, ref.y), rel: { x: (ref.x - box.x) / box.w, y: (ref.y - box.y) / box.h }, ids: ids.join(), doc: new WeakRef(doc), label };
 };
 
 let redrawQueued = false;
@@ -380,7 +380,7 @@ implement('edit.transformAgain', {
   enabled: s => hasLayer(s) && !!again,
   run: s => now(s, again!.label, (b, t) => {
     // Straight after the last one, carry on around the same point; on anything else, the same spot in its box.
-    const a = again!, ref = a.doc === s.committed.peek() && a.ids === t.ids.join() ? a.ref : { x: b.x + a.rel.x * b.w, y: b.y + a.rel.y * b.h };
+    const a = again!, ref = a.doc.deref() === s.committed.peek() && a.ids === t.ids.join() ? a.ref : { x: b.x + a.rel.x * b.w, y: b.y + a.rel.y * b.h };
     return { m: mul(translation(ref.x, ref.y), mul(a.n, translation(-ref.x, -ref.y))), ref };
   }),
 });
