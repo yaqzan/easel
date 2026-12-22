@@ -52,6 +52,8 @@ export function Stage() {
       }
       const r = dpr();
       og.setTransform(r, 0, 0, r, 0, 0); og.clearRect(0, 0, ov.width, ov.height);
+      // Chromium can keep showing the old overlay when a frame only clears it, so always paint something.
+      og.fillStyle = 'rgba(0,0,0,0.004)'; og.fillRect(0, 0, 1, 1);
       if (!s) return;
       const v = xform(s.view.peek()), tool = drag?.tool ?? currentTool();
       let drawn = false;

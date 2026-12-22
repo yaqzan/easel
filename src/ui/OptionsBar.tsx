@@ -1,11 +1,11 @@
 import check from 'lucide-static/icons/check.svg?raw';
 import ban from 'lucide-static/icons/ban.svg?raw';
-import { currentTool, modal } from '../app/tools';
+import { getTool, modal, toolId } from '../app/tools';
 import { Btn, Icon } from './kit';
 
 /** Settings of the current tool, or of the modal operation that has taken over the canvas. */
 export function OptionsBar() {
-  const m = modal.value, t = currentTool(), Options = m?.Options ?? t?.Options;
+  const m = modal.value, t = getTool(toolId.value), Options = m?.Options ?? t?.Options;
   return (
     <div class="optionsbar">
       <span class="opt-tool" title={t?.name}>{t && <Icon svg={t.icon} size={18} />}</span>

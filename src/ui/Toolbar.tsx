@@ -5,7 +5,7 @@ import { useRef } from 'preact/hooks';
 import { isChecked, run, shortcutLabel } from '../app/commands';
 import { pickColor } from '../app/dialogs';
 import { bg, fg, persisted, screenMode } from '../app/state';
-import { borrowed, getTool, modal, selectTool, slotTool, toolId, toolSlots, toolsIn } from '../app/tools';
+import { getTool, modal, selectTool, slotTool, toolId, toolSlots, toolsIn } from '../app/tools';
 import { css } from '../core/color';
 import { Icon } from './kit';
 import { openMenu } from './Menu';
@@ -24,18 +24,17 @@ function Slot({ group, letter }: { group: string; letter: string }) {
   const timer = useRef(0), held = useRef(false);
   const list = toolsIn(group), t = getTool(slotTool.value[group] ?? '') ?? list[0];
   if (!t) return null;
-  const lent = borrowed.value ? getTool(borrowed.value) : null, on = lent ? lent.group === group : getTool(toolId.value)?.group === group;
-  const shown = lent?.group === group ? lent : t;
+  const on = getTool(toolId.value)?.group === group;
   const flyout = (el: Element) => {
     const b = el.getBoundingClientRect();
     openMenu(list.map(x => ({ label: x.name, icon: x.icon, keys: letter, checked: x.id === toolId.peek(), run: () => chooseTool(x.id) })), { x: b.right + 2, y: b.top });
   };
   return (
-    <button type="button" class={`tool${on ? ' active' : ''}${lent && on ? ' lent' : ''}`} title={letter ? `${shown.name} (${letter})` : shown.name} aria-label={shown.name} data-group={group}
+    <button type="button" class={`tool${on ? ' active' : ''}`} title={letter ? `${t.name} (${letter})` : t.name} aria-label={t.name} data-group={group}
       onPointerDown={e => { if (e.button) return; held.current = false; const el = e.currentTarget; if (list.length > 1) timer.current = setTimeout(() => { held.current = true; flyout(el); }, 300) as unknown as number; }}
       onPointerUp={e => { clearTimeout(timer.current); if (!e.button && !held.current) chooseTool(t.id); }} onPointerLeave={() => clearTimeout(timer.current)}
       onContextMenu={e => { e.preventDefault(); if (list.length > 1) flyout(e.currentTarget); }}>
-      <Icon svg={shown.icon} size={18} />{list.length > 1 && <i class="corner" />}
+      <Icon svg={t.icon} size={18} />{list.length > 1 && <i class="corner" />}
     </button>
   );
 }

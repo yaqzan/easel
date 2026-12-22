@@ -28,7 +28,8 @@ export function installHotkeys(): void {
   const borrow = (e?: KeyboardEvent) => {
     const c = !!e && (e.ctrlKey || e.metaKey), a = !!e?.altKey;
     let t: string | null = null;
-    if (dragging() || (dialogs.peek().length && !space)) return;
+    if (dragging()) return;
+    if (dialogs.peek().length && !space) { if (borrowed.peek()) borrowed.value = null; return; }
     if (space) t = c || a ? 'zoom' : 'hand';
     else if (!modal.peek()) { if (a && !c && ALT_PICKS.has(toolId.peek())) t = 'eyedropper'; else if (c && !a && !CTRL_KEEPS.has(getTool(toolId.peek())?.group ?? '')) t = 'move'; }
     if (t !== borrowed.peek()) { borrowed.value = t; redrawOverlay(); }

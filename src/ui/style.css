@@ -61,7 +61,6 @@ p{margin:0}
 .tool{position:relative;width:30px;height:27px;display:grid;place-items:center;padding:0;background:none;border:1px solid transparent;border-radius:2px;flex:none}
 .tool:hover{background:var(--hover)}
 .tool.active{background:#2f2f2f;border-color:#262626}
-.tool.lent{border-color:var(--accent)}
 .corner{position:absolute;right:2px;bottom:2px;border:2px solid transparent;border-right-color:#d0d0d0;border-bottom-color:#d0d0d0}
 .colors{position:relative;width:36px;height:50px;margin:5px 0 6px;flex:none}
 .colors .chip{position:absolute;width:21px;height:21px;padding:0;border:1px solid #1d1d1d;box-shadow:inset 0 0 0 1px #d8d8d8}
