@@ -29,7 +29,7 @@ export function previewGradient(s: Session, d: Doc, t: EditTarget, a: Point, b: 
       const n = Math.ceil(reach / k) + 2, r = { x: -n, y: -n, w: 2 * n, h: 2 * n }, st = stage(s, d, t, o, () => paintGradient(r, o.style, { x: 0, y: 0 }, { x: unit / k, y: 0 }, o.ramp), r);
       if (!st) return false;
       shown = { s, octave, matrices: st.matrices };
-      s.preview(st.doc);
+      s.preview(st.doc, d);
     }
     transformPreview.value = shown.matrices(mul(translation(a.x, a.y), mul(rotation(Math.atan2(b.y - a.y, b.x - a.x)), scaling((k * len) / unit, (k * len) / unit))));
     return true;

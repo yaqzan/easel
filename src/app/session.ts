@@ -20,9 +20,11 @@ export class Session {
   readonly name = signal('Untitled-1');
   readonly history = signal<readonly HistoryEntry[]>([]);
   readonly index = signal(0);
-  private readonly transient = signal<Doc | null>(null);
+  private readonly transient = signal<{ doc: Doc; panels: Doc } | null>(null);
   /** What to show and edit: the in-progress preview if there is one, else the current history state. */
-  readonly doc: ReadonlySignal<Doc> = computed(() => this.transient.value ?? this.history.value[this.index.value].doc);
+  readonly doc: ReadonlySignal<Doc> = computed(() => this.transient.value?.doc ?? this.history.value[this.index.value].doc);
+  /** What the panels list: the same, unless a preview is built from stand-in layers. */
+  readonly panels: ReadonlySignal<Doc> = computed(() => this.transient.value?.panels ?? this.doc.value);
   /** The last committed state, ignoring previews. */
   readonly committed: ReadonlySignal<Doc> = computed(() => this.history.value[this.index.value].doc);
   readonly view = signal<View>({ zoom: 1, cx: 0, cy: 0, rot: 0 });
@@ -87,7 +89,7 @@ export class Session {
   }
 
   /** Show a document state without adding history. Pass null to drop it. */
-  preview(doc: Doc | null): void { this.transient.value = doc; }
+  preview(doc: Doc | null, panels = doc): void { this.transient.value = doc && { doc, panels: panels! }; }
   get previewing(): boolean { return this.transient.peek() !== null; }
 
   /** Change the current state in place: layer selection, group open/closed, visibility. No undo step. */

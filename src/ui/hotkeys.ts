@@ -28,6 +28,13 @@ function browserOwns(e: KeyboardEvent, text: boolean): boolean {
   return /^Alt\+(Shift\+)?([A-Z]|Arrow(Left|Right)|Home)$/.test(ch);
 }
 
+/** Tab goes from value to value in a panel or the options bar, skipping buttons. */
+function nextField(from: HTMLElement, step: 1 | -1): void {
+  const all = [...(from.closest('.panel,.optionsbar') ?? document).querySelectorAll<HTMLInputElement>('input,textarea')].filter(x => isText(x) && !x.disabled && x.offsetParent);
+  const to = all[(all.indexOf(from as HTMLInputElement) + step + all.length) % all.length];
+  if (to && to !== from) to.focus(); else from.blur();
+}
+
 export function installHotkeys(): void {
   let space = false;
   const borrow = (e?: KeyboardEvent) => {
@@ -50,6 +57,7 @@ export function installHotkeys(): void {
       const id = commandFor(chord(e));
       if (id && viewOnly(id)) { e.preventDefault(); void run(id); return; }
     }
+    if (text && !inDialog && e.key === 'Tab') { e.preventDefault(); nextField(e.target as HTMLElement, e.shiftKey ? -1 : 1); return; }
     if (text) { if (e.key === 'Escape' && !inDialog) (e.target as HTMLElement).blur(); return; }
     const s = session.peek(), m = modal.peek(), ch = chord(e);
     if (e.code === 'Space' && !(e.target as Element | null)?.closest?.('[role=dialog] :is(button,input)')) {
@@ -105,10 +113,13 @@ export function installHotkeys(): void {
 
   // Buttons and sliders never keep the keyboard: after using one, keys go to the canvas again.
   const free = (el: Element | null) => el instanceof HTMLElement && !isText(el) && !el.closest('[role=dialog]');
+  // A typed value belongs to what it was typed for, so it is committed before the press can select something else.
+  addEventListener('pointerdown', e => {
+    if (isText(document.activeElement) && !(e.target as Element).closest('[role=dialog],input,select,textarea,[contenteditable]')) (document.activeElement as HTMLElement).blur();
+  }, true);
   addEventListener('mousedown', e => {
     const t = e.target as Element;
     if (t.closest('[role=dialog],input,select,textarea,[contenteditable]')) return;
-    if (isText(document.activeElement)) (document.activeElement as HTMLElement).blur();
     e.preventDefault();
   }, true);
   addEventListener('change', e => { if (free(e.target as Element)) (e.target as HTMLElement).blur(); });

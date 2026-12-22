@@ -12,7 +12,7 @@ const pct = (z: number) => { const p = z * 100; return p >= 100 ? String(Math.ro
 const close = (s: Session) => { if (switchTo(s)) void run('file.close'); };
 
 function Tab({ s }: { s: Session }) {
-  const on = session.value === s, l = activeLayer(s.doc.value), part = s.quickMask.value ? 'Quick Mask/8' : s.editMask.value && l?.mask ? 'Layer Mask/8' : 'RGB/8';
+  const on = session.value === s, l = activeLayer(s.panels.value), part = s.quickMask.value ? 'Quick Mask/8' : s.editMask.value && l?.mask ? 'Layer Mask/8' : 'RGB/8';
   const text = `${s.name.value} @ ${pct(s.view.value.zoom)}% (${l ? `${l.name.length > 26 ? `${l.name.slice(0, 25)}...` : l.name}, ` : ''}${part})${s.dirty.value || (on && modal.value) ? ' *' : ''}`;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { if (on) ref.current!.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [on, text]);

@@ -64,6 +64,7 @@ export function CurvesEditor({ adj, set, commit, hist, sample }: EditorProps<Cur
     el.onpointerup = el.onpointercancel = () => { el.onpointermove = el.onpointerup = el.onpointercancel = null; if (changed) commit(); };
   };
   const key = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, number[]>)[e.key], k = e.shiftKey ? 10 : 1;
     if (e.key === 'Delete' || e.key === 'Backspace') remove(sel);
     else if (d && point) { setPts(moved(pts, sel, point.input + d[0] * k, point.output + d[1] * k)); }

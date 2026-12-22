@@ -27,7 +27,7 @@ export function Num({ value, onInput, onCommit, onCancel, min = -Infinity, max =
     <span class="k-num" title={title}>
       {label != null && <span class="k-label k-scrub" onPointerDown={scrub}>{label}</span>}
       <input class="k-input" style={{ width }} disabled={disabled} inputMode="decimal" value={text ?? show + unit}
-        onFocus={e => { setText(show); old.current = value; escaped.current = false; const t = e.currentTarget; requestAnimationFrame(() => { if (document.activeElement === t) t.select(); }); }}
+        onFocus={e => { setText(show); old.current = value; escaped.current = false; const t = e.currentTarget; t.value = show; t.select(); requestAnimationFrame(() => { if (document.activeElement === t && t.value === show) t.select(); }); }}
         onInput={e => { const s = e.currentTarget.value; setText(s); const v = parseFloat(s); if (Number.isFinite(v)) onInput(clamp(v, min, max)); }}
         onBlur={() => {
           setText(null);

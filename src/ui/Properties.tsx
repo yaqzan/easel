@@ -101,7 +101,7 @@ const KIND: Record<Layer['kind'], string> = { raster: 'Pixel Layer', text: 'Text
 export function PropertiesPanel() {
   const s = session.value;
   if (!s) return <p class="dim">Open an image to see its properties.</p>;
-  const live = s.doc.value, on = activeLayer(live), typing = on?.kind === 'text' && !findLayer(s.committed.value, on.id);
+  const live = s.panels.value, on = activeLayer(live), typing = on?.kind === 'text' && !findLayer(s.committed.value, on.id);
   const d = moving.value || typing ? live : s.committed.value, l = activeLayer(d);
   if (!l) return (
     <>

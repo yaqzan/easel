@@ -29,7 +29,7 @@ export function Dock() {
       {GROUPS.map((ids, g) => {
         const closed = d.closed[g], last = g === GROUPS.length - 1, P = PANELS[d.tab[g]];
         return (
-          <section key={g} class={`group${closed ? ' closed' : ''}${last ? ' last' : ''}`} style={!last && !closed ? { height: heightOf(d.heights[g]) } : undefined}>
+          <section key={g} class={`group${closed ? ' closed' : ''}${last ? ' last' : ''}`} style={!last && !closed ? { height: heightOf(d.heights[g], g > 0 && d.closed[g - 1]) } : undefined}>
             <header onDblClick={() => collapse(g, !closed)}>
               {ids.map(id => <button key={id} type="button" role="tab" aria-selected={!closed && d.tab[g] === id} class={d.tab[g] === id ? 'active' : ''} onClick={() => showPanel(id)}>{TITLES[id]}</button>)}
               <button type="button" class={`fold-group${closed ? ' shut' : ''}`} title={closed ? 'Expand' : 'Collapse'} aria-label={closed ? 'Expand' : 'Collapse'} onClick={() => collapse(g, !closed)}><Icon svg={chevron} size={13} /></button>

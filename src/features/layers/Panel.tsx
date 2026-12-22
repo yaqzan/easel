@@ -148,7 +148,7 @@ export function LayersPanel() {
 }
 
 function Layers({ s }: { s: Session }) {
-  const d = s.doc.value, rows = panelRows(d), list = useRef<HTMLDivElement>(null), cache = useRef(new Map<number, { sig: string; layer: Layer; node: VNode }>());
+  const d = s.panels.value, rows = panelRows(d), list = useRef<HTMLDivElement>(null), cache = useRef(new Map<number, { sig: string; layer: Layer; node: VNode }>());
   const [drop, setDrop] = useState<Drop | null>(null), [ghost, setGhost] = useState<{ x: number; y: number; text: string } | null>(null);
   const drag = useRef<Drag | null>(null), eyes = useRef<boolean | null>(null), anchor = useRef<number | null>(null), rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -295,7 +295,7 @@ function Layers({ s }: { s: Session }) {
   return (
     <>
       <Top s={s} d={d} />
-      <div class="lay-list" ref={list} onPointerDown={down} onPointerMove={moveTo} onPointerUp={e => up(e)} onPointerCancel={e => up(e, true)} onPointerLeave={e => { if (!(e.buttons & 1)) eyes.current = null; }} onDblClick={dbl} onContextMenu={context}>
+      <div class="lay-list" ref={list} onPointerDown={down} onPointerMove={moveTo} onPointerUp={e => up(e)} onPointerCancel={e => up(e, true)} onPointerLeave={e => { if (!(e.buttons & 1)) eyes.current = null; else if (drag.current && !drag.current.on) moveTo(e); }} onDblClick={dbl} onContextMenu={context}>
         {nodes}
         {drop?.line && <i class="lay-line" style={{ top: drop.line.y - 1, left: 26 + drop.line.depth * 14 }} />}
       </div>
