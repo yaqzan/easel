@@ -105,6 +105,8 @@ export class TileCache {
     return s;
   }
 
+  rest(): void { this.gl.deleteBuffer(this.staging); this.staging = null; this.used = Infinity; }
+
   /** Forget the oldest tiles that aren't live until at most `spare` bytes of them remain. */
   sweep(live: ReadonlySet<Pixels>, spare: number): void {
     const size = TILE * TILE * this.ch, dead = [...this.slots.keys()].filter(t => !live.has(t));

@@ -62,8 +62,11 @@ export class GLBackend implements Backend<Block> {
     gl.bindVertexArray(null);
     // Compile the everyday programs now rather than on the first stroke or slider.
     this.program('tiles', () => paintFS('tiles')); this.program('target', () => paintFS('target')); this.program('lerp', () => LERP_FS);
-    for (const type of ['levels', 'hue/saturation'] as const) { const a = adjustGL({ ...defaultAdjustment(type), ...(type === 'levels' ? { channels: [{ shadowInput: 1, highlightInput: 255, shadowOutput: 0, highlightOutput: 255, midtoneInput: 1 }] } : { master: { hue: 1, saturation: 0, lightness: 0 } }) } as Adjustment); if (a) this.program(`adjust:${a.key}`, () => paintFS({ glsl: a.glsl })); }
+    for (const a of [IDENTITY_ADJUST, adjustGL({ type: 'invert' }), adjustGL({ ...defaultAdjustment('hue/saturation'), master: { hue: 1, saturation: 0, lightness: 0 } })]) if (a) this.program(`adjust:${a.key}`, () => paintFS({ glsl: a.glsl }));
   }
+
+  /** Give back scratch memory and upload buffers; both are made again when needed. */
+  rest(): void { for (const p of this.pool.splice(0)) dropSurface(this.gl, p); this.colour.rest(); this.masks.rest(); }
 
   // ---- targets
   private take(): Block { return { s: this.pool.pop() ?? surface(this.gl, BLOCK, BLOCK, this.format), r: null }; }

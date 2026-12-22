@@ -51,6 +51,10 @@ gitignored. No machine paths or personal data in tracked files.
   match Photoshop's own composite. Change both together.
 - On screen, layer styles are rendered in a worker (`render/styles.ts`): a layer keeps its last style until
   the new one is ready (`renderer.settled()`). Export and merge call `effectPasses` and get them at once.
+- Speed: the stage is mounted from the start so GPU programs are compiled before a file opens; add new everyday
+  programs to the warm-up list in `GLBackend`. Adjustment dialogs show a transient clipped adjustment layer
+  (`features/adjust/live.ts`) and work out real pixels once the settings rest; both must match within 2/255.
+  Pass `panels` to `session.preview` when a preview holds stand-in layers.
 - No em-dashes in UI text. Plain words. Don't use Adobe names or marks in the UI.
 - The page must never send image data anywhere: the CSP in `ops/easel.example.caddy` enforces it. Keep the
   gitignored `ops/easel.caddy` in step with the example.

@@ -134,10 +134,10 @@ export class LiveEdit {
 
   set(op: PixelOp): void {
     this.op = op; this.ver = ++runs;
-    clearTimeout(this.rest);
+    clearTimeout(this.rest); this.rest = undefined;
     if (!this.onGlass()) { this.pump(); return; }
     this.paint();
-    this.rest = setTimeout(() => this.pump(), REST);
+    this.rest = setTimeout(() => { this.rest = undefined; this.pump(); }, REST);
   }
   private onGlass = () => !!this.glass && this.op?.kind === 'adjust';
   show(on: boolean): void {
@@ -166,7 +166,8 @@ export class LiveEdit {
   private done = (u: Unit) => this.frame.ver === this.ver && this.frame.tiles.has(u.id);
   private pump() {
     const { op } = this;
-    if (this.dead || !op || this.waiting || (!this.live && !this.finishing)) return;
+    // Settings still moving: the GPU is showing them, so the pixels can wait.
+    if (this.dead || !op || this.waiting || (!this.live && !this.finishing) || (this.rest && !this.finishing)) return;
     if (this.target.image.ch === 1) {
       if (this.frame.ver !== this.ver) { this.frame = { ver: this.ver, tiles: new Map() }; this.paint(); }
       this.finishing?.();

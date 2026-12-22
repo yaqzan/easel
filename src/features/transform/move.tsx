@@ -102,11 +102,15 @@ let refusal: string | null = null;
 let press: ToolEvent | null = null, click: (() => void) | null = null;
 /** Pushing the canvas around: the last pointer position. */
 let pan: ToolEvent | null = null;
-/** What a press here would take hold of. The gaps between the letters of selected text count as the text. */
+/** What a press here would take hold of. A selected layer can be held by its faintest pixel, and text by the gaps between its letters. */
 function under(d: Doc, e: ToolEvent): Layer | null {
   const hit = pickLayer(d, e.x, e.y, pickKind.peek() === 'group');
   if (hit) return hit;
-  return activeLayers(d).find(l => { const b = l.kind === 'text' && l.visible && !l.lockPosition && l.image.bounds(); return b && contains(b, e.x, e.y); }) ?? null;
+  return activeLayers(d).find(l => {
+    if (l.kind === 'group' || l.kind === 'adjustment' || !l.visible || l.lockPosition) return false;
+    const b = l.kind === 'text' && l.image.bounds();
+    return b ? contains(b, e.x, e.y) : l.image.at(Math.floor(e.x), Math.floor(e.y), 3) > 0;
+  }) ?? null;
 }
 /** Is the layer, or a group it is in, selected? */
 function selected(d: Doc, l: Layer): boolean {
@@ -172,19 +176,16 @@ registerTool({
       const on = (ids: readonly number[]) => () => s.setActive(ids);
       if (!hit) {
         // Background: a drag pushes the whole canvas around, a click selects what is here. With a key held it's still about the selected layers.
-        if (!e.shift && !e.alt && !flip) {
-          const locked = layersAt(d, e.x, e.y)[0];
-          if (locked) click = on([locked.id]);
-          press = pan = e;
-          return;
-        }
+        const locked = layersAt(d, e.x, e.y)[0];
+        if (locked && !e.shift && !e.alt) click = on([locked.id]);
+        if (!e.shift && !e.alt && !e.ctrl) { press = pan = e; return; }
       } else if (selected(d, hit)) {
         // Part of the selection already: a drag takes all of it along, a click narrows it down.
         if (e.shift) { if (d.active.includes(hit.id)) click = on(d.active.filter(i => i !== hit.id)); }
         else if (d.active.length > 1 || d.active[0] !== hit.id) click = on([hit.id]);
       } else s.setActive(e.shift ? [...d.active, hit.id] : [hit.id]);
     }
-    press = e;
+    press = e; cursor = null;
     const what = load(s, e.alt);
     if (typeof what === 'string') { refusal = what; return; }
     drag = { s, from: e, what, t: targets(s.committed.peek(), xform(s.view.peek()).scale, what.skip), dx: 0, dy: 0, hits: [], last: e, queued: false, live: false };

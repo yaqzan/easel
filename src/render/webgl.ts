@@ -178,6 +178,7 @@ export class Engine {
     this.doc = this.mask = this.maskImage = this.tree = this.last = null;
     this.k.dropFlats();
     for (const c of [this.k.colour, this.k.masks]) c.sweep(new Set(), 0);
+    this.k.rest();
     this.sweptTo = 0;
   }
   dispose(): void { clearTimeout(this.idle); }
