@@ -23,9 +23,9 @@ export function layersAt(d: Doc, px: number, py: number, locked = true): Layer[]
   go(d.layers);
   return out;
 }
-/** Topmost layer at a point; locked layers are looked through. `group` returns its outermost group. */
+/** Topmost layer at a point; locked layers are looked through unless there is nothing else. `group` returns its outermost group. */
 export function pickLayer(d: Doc, px: number, py: number, group = false): Layer | null {
-  let hit: Layer | null = layersAt(d, px, py, false)[0] ?? null;
+  let hit: Layer | null = layersAt(d, px, py, false)[0] ?? layersAt(d, px, py)[0] ?? null;
   if (group) for (let p = hit && locate(d, hit.id)!.parent; p; p = locate(d, p.id)!.parent) hit = p;
   return hit;
 }

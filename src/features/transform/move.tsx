@@ -23,9 +23,10 @@ import { floatDoc, lift, moveMaskPixels, pasteOver, remember, visibleIn, type Fl
 import { beginFrom, handleCursor } from './free';
 import { join, lockReason, replaceLayers, setMask, transformBounds, transformLayer } from './layers';
 import { layersAt, pickLayer } from './pick';
+import { stitch } from './stitch';
 import { drawHits, snapMove, targets, type Hit, type Targets } from './snap';
 
-const autoSelect = persisted('move.auto', false), pickKind = persisted<'layer' | 'group'>('move.pick', 'layer'), controls = persisted('move.controls', false);
+const autoSelect = persisted('move.autoSelect', true), pickKind = persisted<'layer' | 'group'>('move.pick', 'layer'), controls = persisted('move.controls', false);
 
 /** Something movable. `at` builds the document for an offset: cheap while dragging, exact when final. */
 interface Load { label: string; box: Rect | null; skip: Set<number>; at(dx: number, dy: number, final: boolean): Doc }
@@ -95,6 +96,8 @@ function moveFloat(d: Doc, l: RasterLayer, f: Float): Load {
 }
 
 interface Drag { s: Session; from: ToolEvent; what: Load; t: Targets; dx: number; dy: number; hits: Hit[]; last: ToolEvent; queued: boolean; live: boolean }
+/** Why the thing just pressed can't move. Said only if it is dragged: a click to select it is fine. */
+let refusal: { why: string; from: ToolEvent } | null = null;
 let drag: Drag | null = null, forward: ReturnType<typeof beginFrom> = null;
 
 function step(d: Drag): void {
@@ -116,11 +119,11 @@ function step(d: Drag): void {
   d.dx = dx; d.dy = dy;
   d.s.preview(d.what.at(dx, dy, false));
 }
-const drop = () => { drag?.s.preview(null); drag = null; };
+const drop = () => { drag?.s.preview(null); drag = null; refusal = null; };
 
 const ALIGN: [CommandId, string][] = [['layer.alignLeft', alignLeft], ['layer.alignCenterH', alignH], ['layer.alignRight', alignRight], ['layer.alignTop', alignTop], ['layer.alignCenterV', alignV], ['layer.alignBottom', alignBottom], ['layer.distributeH', distH], ['layer.distributeV', distV]];
 const Options = () => <>
-  <Check checked={autoSelect.value} onChange={v => { autoSelect.value = v; }} title="Click a picture to select its layer. Hold Ctrl to do it once.">Auto-Select:</Check>
+  <Check checked={autoSelect.value} onChange={v => { autoSelect.value = v; }} title="Click any part of the picture to select its layer. Hold Ctrl to turn this around for one click.">Auto-Select:</Check>
   <Sel value={pickKind.value} options={[['layer', 'Layer'], ['group', 'Group']]} onChange={v => { pickKind.value = v; }} />
   <Check checked={controls.value} onChange={v => { controls.value = v; }}>Show Transform Controls</Check>
   <span class="k-row" style={{ gap: 2 }}>{ALIGN.map(([id, icon]) => <Btn key={id} icon={icon} disabled={!isEnabled(id)} title={(id.startsWith('layer.align') ? 'Align ' : '') + TABLE[id].label} onClick={() => void run(id)} />)}</span>
@@ -155,11 +158,12 @@ registerTool({
       else if (!d.active.includes(hit.id)) s.setActive([hit.id]);
     }
     const what = load(s, e.alt);
-    if (typeof what === 'string') { notify(what); return; }
+    if (typeof what === 'string') { refusal = { why: what, from: e }; return; }
     drag = { s, from: e, what, t: targets(s.committed.peek(), xform(s.view.peek()).scale, what.skip), dx: 0, dy: 0, hits: [], last: e, queued: false, live: false };
   },
   move(e, s) {
     if (forward) { forward.move(e, s); return; }
+    if (refusal && Math.hypot(e.sx - refusal.from.sx, e.sy - refusal.from.sy) >= 3) { notify(refusal.why); refusal = null; }
     const d = drag;
     if (!d) return;
     d.last = e;
@@ -168,6 +172,7 @@ registerTool({
   },
   up(e, s) {
     if (forward) { forward.up(e, s); forward = null; return; }
+    refusal = null;
     const d = drag;
     if (!d) return;
     d.last = e; step(d);
@@ -191,6 +196,9 @@ registerTool({
     return true;
   },
   overlay(g, v, s) {
+    // What is selected, unless a pixel selection already shows its own outline.
+    const d = s.doc.peek();
+    if (showExtras.peek() && !modal.peek() && !d.selection && !s.quickMask.peek()) stitch(g, v, d, activeLayers(d));
     const b = drag?.live ? null : box(s);
     if (b) {
       const q = corners(b).map(p => v.toScreen(p.x, p.y));

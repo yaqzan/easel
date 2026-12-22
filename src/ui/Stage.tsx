@@ -158,10 +158,11 @@ export function Stage() {
       if (!s) return;
       e.preventDefault();
       const b = el.getBoundingClientRect(), k = e.deltaMode === 1 ? 30 : 1;
-      // Alt+wheel zooms (Photoshop); Ctrl+wheel too, because that is what trackpad pinch sends.
-      if (e.altKey || (e.ctrlKey && Math.abs(e.deltaY) < 50)) zoomAt(s, s.view.peek().zoom * Math.exp(-(e.deltaY || e.deltaX) * k * (e.ctrlKey ? 0.01 : 0.002)), e.clientX - b.left, e.clientY - b.top);
-      else if (e.ctrlKey || e.shiftKey) panBy(s, -(e.deltaY || e.deltaX) * k, 0);
-      else panBy(s, -e.deltaX * k, -e.deltaY * k);
+      // The wheel zooms at the pointer; Alt scrolls up and down, Shift sideways. A trackpad pinch arrives as Ctrl+wheel in small steps.
+      const n = (e.deltaY || e.deltaX) * k;
+      if (e.shiftKey) panBy(s, -n, 0);
+      else if (e.altKey) panBy(s, 0, -n);
+      else zoomAt(s, s.view.peek().zoom * Math.exp(-n * (e.ctrlKey && Math.abs(n) < 50 ? 0.01 : 0.002)), e.clientX - b.left, e.clientY - b.top);
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => { stop.forEach(f => f()); ro.disconnect(); cancelAnimationFrame(raf); renderer.dispose(); el.removeEventListener('wheel', wheel); };
