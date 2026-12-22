@@ -8,3 +8,5 @@ ops/easel.caddy
 # Personal sample files for tests
 samples/
 .claude/settings.local.json
+# Private research notes
+notes/
