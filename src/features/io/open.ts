@@ -1,9 +1,9 @@
 import { Session } from '../../app/session';
-import { activeId, addSession, busy, notify, session, sessions } from '../../app/state';
+import { activeId, addSession, notify, session, sessions } from '../../app/state';
 import { implemented, isEnabled, run } from '../../app/commands';
 import { fit } from '../../app/view';
 import { activeLayer, type Doc, insertAbove, newDoc, rasterLayer } from '../../core/model';
-import { ask, fixImage, job, openPsd } from './client';
+import { ask, fixImage, free, job, openPsd } from './client';
 import { baseOf, extOf, infoOf } from './files';
 import type { OpenedImage } from './protocol';
 import { remember } from './recents';
@@ -23,7 +23,7 @@ export async function show(s: Session): Promise<void> {
 
 /** Open files as documents. `handles` lines up with `files`; without a handle Save asks where to write. */
 export async function openFiles(files: readonly File[], handles: readonly (FileSystemFileHandle | null | undefined)[] = []): Promise<void> {
-  if (busy.peek()) { notify('Wait for the current file to finish first.'); return; }
+  if (!free()) return;
   for (const [i, f] of files.entries()) {
     const handle = handles[i] ?? null, twin = handle && (await alreadyOpen(handle));
     if (twin) { activeId.value = twin.id; continue; }
@@ -67,17 +67,17 @@ async function decode(f: Blob & { name?: string }, box?: { w: number; h: number 
   const svg = f.type === 'image/svg+xml' || extOf(f.name ?? '') === 'svg';
   if (!svg) try { return fixImage(await ask('openImage', { source: f, fit: box })); } catch (e) { if (!f.type.startsWith('image/')) throw new Error('This is not a picture Easel can read.', { cause: e }); }
   // SVG only decodes through an <img>, and so do a few formats the worker's decoder turns down.
-  const url = URL.createObjectURL(svg ? new Blob([await sized(f)], { type: 'image/svg+xml' }) : f), img = new Image();
-  try {
-    img.src = url;
-    await img.decode().catch(() => { throw new Error('The picture is damaged or in a format this browser cannot read.'); });
-    const k = box ? Math.min(svg ? Infinity : 1, box.w / img.naturalWidth, box.h / img.naturalHeight) : 1;
-    const c = new OffscreenCanvas(Math.max(1, Math.round(img.naturalWidth * k)), Math.max(1, Math.round(img.naturalHeight * k)));
-    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-    const source = c.transferToImageBitmap();
-    return fixImage(await ask('openImage', { source }, [source]));
-  } finally { URL.revokeObjectURL(url); }
+  // A data: address, because the browser locks the pixels of an SVG with HTML text in it when it comes from a blob: one.
+  const img = new Image();
+  img.src = await dataUrl(svg ? new Blob([await sized(f)], { type: 'image/svg+xml' }) : f);
+  await img.decode().catch(() => { throw new Error('The picture is damaged or in a format this browser cannot read.'); });
+  const k = box ? Math.min(svg ? Infinity : 1, box.w / img.naturalWidth, box.h / img.naturalHeight) : 1;
+  const c = new OffscreenCanvas(Math.max(1, Math.round(img.naturalWidth * k)), Math.max(1, Math.round(img.naturalHeight * k)));
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  const source = c.transferToImageBitmap();
+  return fixImage(await ask('openImage', { source }, [source]));
 }
+const dataUrl = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => no(r.error!); r.readAsDataURL(b); });
 /** An SVG with only a viewBox has no size of its own; use the viewBox's. */
 async function sized(f: Blob): Promise<string> {
   const text = await f.text(), svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;

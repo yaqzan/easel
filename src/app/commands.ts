@@ -1,7 +1,8 @@
-import { fallbackKeys, TABLE, type CommandId } from './commandTable';
+import { fallbackKeys, TABLE, type CommandDef, type CommandId } from './commandTable';
+import { dialogs } from './dialogs';
 import type { Session } from './session';
 import { notify, session } from './state';
-import { modal } from './tools';
+import { modal, ready } from './tools';
 
 export interface Impl {
   /** s is the active document; commands with needsDoc=false may get null. */
@@ -15,16 +16,22 @@ export const implement = (id: CommandId, impl: Impl | ((s: Session) => void | Pr
 export const implemented = (id: CommandId) => impls.has(id);
 export const isChecked = (id: CommandId) => impls.get(id)?.checked?.() ?? false;
 
+/** Zoom, rulers, guides: all that still works while a dialog is open. */
+export const viewOnly = (id: CommandId) => id.startsWith('view.') && !!(TABLE[id] as CommandDef).duringModal;
 export function isEnabled(id: CommandId): boolean {
   const c = impls.get(id), def = TABLE[id], s = session.value;
-  if (!c) return false;
+  if (!c || (dialogs.value.length && !viewOnly(id))) return false;
   if (modal.value && !modal.value.autoCommit && !def.duringModal) return false;
   if (!s) return def.needsDoc === false;
   try { return c.enabled?.(s) ?? true; } catch { return false; }
 }
 export async function run(id: CommandId): Promise<void> {
-  if (!isEnabled(id)) return;
-  if (modal.value?.autoCommit && !TABLE[id].duringModal) { modal.value.commit(); if (!isEnabled(id)) return; }
+  const m = modal.value, waits = !!m && !(TABLE[id] as CommandDef).duringModal;
+  if (!isEnabled(id)) { if (waits && !m.autoCommit) ready(); return; }
+  if (waits) {
+    await m.commit();
+    if (modal.value || !isEnabled(id)) return;
+  }
   try { await impls.get(id)!.run(session.value!); }
   catch (e) { console.error(id, e); notify(`${TABLE[id].label.replace(/\.\.\.$/, '')} failed: ${(e as Error).message}`, 'error'); }
 }

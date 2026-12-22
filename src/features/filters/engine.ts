@@ -1,17 +1,29 @@
 import { editTarget, type EditTarget } from '../../app/target';
 import type { Session } from '../../app/session';
-import { bg, fg } from '../../app/state';
+import { bg, fg, notify } from '../../app/state';
+import { modal } from '../../app/tools';
 import { stageSize, xform } from '../../app/view';
 import { FILTERS, outputRect, type Env, type FilterId, type Src, type Values } from '../../core/filters';
 import { intersect, isEmpty, outset, rectOfPoints, union, type Rect } from '../../core/geom';
 import { docRect } from '../../core/model';
 import { writeThrough } from '../../core/pixels';
 import { TILE, TileImage, tileKey, type Pixels } from '../../core/tiles';
+import { unchanged } from '../adjust/live';
 import type { FromWorker, ToWorker } from './worker';
 
 interface Task { out: Rect; p: Values; seed: number; done(data: Uint8ClampedArray<ArrayBuffer>): void }
-interface Slot { w: Worker; task: Task | null; owner: FilterRun | null }
+/** `owner` = whose source the worker holds. */
+interface Slot { w: Worker; busy: boolean; task: Task | null; owner: FilterRun | null }
 const slots: Slot[] = [];
+/** The run being worked on. The workers outlive it, so only this and `owner` may point at it: a closed document has to be freed. */
+let active: FilterRun | null = null;
+function newSlot(): Slot {
+  const slot: Slot = { w: new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), busy: false, task: null, owner: null };
+  const answer = (data: FromWorker) => { const { task, owner } = slot; slot.busy = false; slot.task = null; if (task) owner!.receive(task, data); active?.pump(); };
+  slot.w.onmessage = (e: MessageEvent<FromWorker>) => answer(e.data);
+  slot.w.onerror = e => answer({ error: e.message || 'the filter worker stopped' });
+  return slot;
+}
 /** Workers each keep a copy of the source and need scratch space for a tile with its surroundings: fewer of them when either is big. */
 const poolSize = (source: number, tile: number) => Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1, Math.floor(6e8 / source), Math.floor(2e9 / (tile * 40))));
 
@@ -105,12 +117,13 @@ export class FilterRun {
   /** The view moved: there may be new pieces on screen. */
   pump(): void {
     if (this.dead) return;
+    active = this;
     const n = poolSize(this.src.data.length, this.tile);
-    while (slots.length < n) slots.push({ w: new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), task: null, owner: null });
+    while (slots.length < n) slots.push(newSlot());
     let handed = false;
     // Slots that already hold the source go first; handing it over copies the whole layer.
     for (const slot of slots.slice(0, n).sort((a, b) => +(b.owner === this) - +(a.owner === this))) {
-      if (slot.task) continue;
+      if (slot.busy) continue;
       if (slot.owner !== this) {
         // One copy per turn of the event loop, so opening a filter on a huge layer doesn't freeze the page.
         if (handed) { this.later ||= window.setTimeout(() => { this.later = 0; this.pump(); }); return; }
@@ -124,11 +137,13 @@ export class FilterRun {
   /** Compute everything that is left, then add the undo step. */
   async finish(): Promise<void> {
     await new Promise<void>((ok, fail) => { this.finishing = { ok, fail }; this.pump(); this.settle(); });
+    // Without a dialog in the way there may be a brush stroke or a transform going on: let it end first.
+    while (!this.live && (this.s.previewing || modal.peek())) await new Promise(requestAnimationFrame);
     if (this.dead) return;
-    cancelAnimationFrame(this.raf); this.raf = 0;
-    const image = this.image(), d = this.s.committed.peek();
+    const image = this.image(), d = this.s.committed.peek(), { label } = FILTERS[this.id];
     this.dispose();
-    this.s.commit(FILTERS[this.id].label, this.target.put(d, image));
+    if (unchanged(this.target, d)) this.s.commit(label, this.target.put(d, image));
+    else notify(`The layer changed while ${label} was running, so nothing was applied.`, 'error');
   }
   /** Stop and put the document back as it was. */
   cancel(): void { this.dispose(); this.s.preview(null); }
@@ -136,7 +151,8 @@ export class FilterRun {
   private dispose() {
     this.dead = true; this.todo = []; this.pane = null; this.finishing = null;
     cancelAnimationFrame(this.raf); this.raf = 0;
-    for (const s of slots) if (s.owner === this) { s.owner = null; s.w.postMessage({ src: null, env: this.env } satisfies ToWorker); }
+    if (active === this) active = null;
+    for (const s of slots) if (s.owner === this) { s.owner = s.task = null; s.w.postMessage({ src: null, env: this.env } satisfies ToWorker); }
   }
   private eachKey(r: Rect, fn: (k: number) => void) {
     const { ox, oy } = this.target.image;
@@ -169,17 +185,10 @@ export class FilterRun {
   }
   private send(slot: Slot, task: Task) {
     if (slot.owner !== this) { slot.owner = this; slot.w.postMessage({ src: this.src, env: this.env } satisfies ToWorker); }
-    slot.task = task;
-    slot.w.onmessage = (e: MessageEvent<FromWorker>) => {
-      slot.task = null;
-      if (this.dead) { active?.pump(); return; }
-      if ('error' in e.data) this.fail(new Error(e.data.error)); else task.done(e.data.data);
-      this.pump();
-    };
-    slot.w.onerror = e => { slot.task = null; this.fail(new Error(e.message || 'the filter worker stopped')); };
+    slot.busy = true; slot.task = task;
     slot.w.postMessage({ id: this.id, out: task.out, p: task.p, seed: task.seed } satisfies ToWorker);
-    active = this;
   }
+  receive(task: Task, data: FromWorker) { if ('error' in data) this.fail(new Error(data.error)); else task.done(data.data); }
   private fail(e: Error) { console.error(this.id, e); this.todo = []; this.finishing?.fail(e); }
   private settle() { if (this.finishing && !this.todo.length && !this.open) this.finishing.ok(); }
   private image(): TileImage {
@@ -195,4 +204,3 @@ export class FilterRun {
     return outset(rectOfPoints([v.toDoc(0, 0), v.toDoc(w, 0), v.toDoc(w, h), v.toDoc(0, h)]));
   }
 }
-let active: FilterRun | null = null;

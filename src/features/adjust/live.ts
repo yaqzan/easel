@@ -6,7 +6,7 @@ import { adjuster } from '../../core/adjust';
 import { luma } from '../../core/adjust/mix';
 import { editTile, pixelOp, type PixelOp } from '../../core/adjust/ops';
 import { intersect, isEmpty, outset, type Rect, rectOfPoints, union } from '../../core/geom';
-import { docRect, findLayer, hasPixels, type Adjustment } from '../../core/model';
+import { docRect, findLayer, hasPixels, type Adjustment, type Doc } from '../../core/model';
 import { writeThrough } from '../../core/pixels';
 import { type Pixels, TileImage } from '../../core/tiles';
 import type { FromWorker, TileJob, ToWorker } from './worker';
@@ -56,6 +56,11 @@ function start(s: Session, op: PixelOp['kind']): EditTarget | string {
   if (!b) return 'This layer is empty, so there is nothing to adjust.';
   if (t.selection && !t.selection.fill) { const q = t.selection.bounds(); if (!q || isEmpty(intersect(q, b))) return 'The selected area has no pixels on this layer.'; }
   return t;
+}
+/** Is the image the edit started from still the one in the document? */
+export function unchanged(t: EditTarget, d: Doc): boolean {
+  const l = t.layerId == null ? null : findLayer(d, t.layerId);
+  return (t.kind === 'quickmask' ? d.selection ?? t.image : t.kind === 'mask' ? l?.mask?.image : l && hasPixels(l) ? l.image : null) === t.image;
 }
 const merge = (img: TileImage, units: readonly Unit[], tiles: ReadonlyMap<number, Pixels>) => {
   const m = new Map(img.tiles);
@@ -127,9 +132,7 @@ export class LiveEdit {
     if (this.op) await new Promise<void>(ok => { this.finishing = ok; this.pump(); });
     const { s, target: t } = this, d = s.committed.peek(), img = this.image();
     this.cancel();
-    const l = t.layerId == null ? null : findLayer(d, t.layerId);
-    const now = t.kind === 'quickmask' ? d.selection ?? t.image : t.kind === 'mask' ? l?.mask?.image : l && hasPixels(l) ? l.image : null;
-    if (now !== t.image) return false;
+    if (!unchanged(t, d)) return false;
     if (img !== t.image) s.commit(label, t.put(d, img));
     return true;
   }
@@ -138,7 +141,8 @@ export class LiveEdit {
     this.dead = true;
     this.unwatch();
     cancelAnimationFrame(this.raf);
-    if (!this.local) for (const w of workers()) w.postMessage({ load: [] } satisfies ToWorker);
+    // The pool outlives this edit and must not keep it, and its document, in memory.
+    if (!this.local) for (const w of workers()) { w.onmessage = w.onerror = null; w.postMessage({ load: [] } satisfies ToWorker); }
   }
   private done = (u: Unit) => this.frame.ver === this.ver && this.frame.tiles.has(u.id);
   private pump() {

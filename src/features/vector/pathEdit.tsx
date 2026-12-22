@@ -8,7 +8,7 @@ import type { Point } from '../../core/geom';
 import { activeLayer, findLayer, isShown, removeLayers, updateLayer, walk, type Doc, type ShapeLayer } from '../../core/model';
 import { cubicAt, nearestOnPaths, segments } from '../../core/vector';
 import { drawAnchors, strokeOutline } from './pathDraw';
-import { pathToSelection } from './pathOps';
+import { pathToSelection, showWork, workShown } from './pathOps';
 import { snap45 } from './shapeTools';
 import { viewScale, withShape } from './shape';
 import { PathBar } from './PathBar';
@@ -24,7 +24,7 @@ export function putPaths(d: Doc, h: Holder, paths: readonly BezierPath[]): Doc {
 /** What can be edited now: the active shape layer first, then the work path. */
 export function holders(d: Doc): Holder[] {
   const l = activeLayer(d);
-  return [...(l?.kind === 'shape' && !l.lockPixels && isShown(d, l.id) ? [l.id] : []), ...(d.path?.length ? ['work' as const] : [])];
+  return [...(l?.kind === 'shape' && !l.lockPixels && isShown(d, l.id) ? [l.id] : []), ...(workShown(d) ? ['work' as const] : [])];
 }
 export const GRAB = 6;
 
@@ -200,7 +200,7 @@ function draw(g: CanvasRenderingContext2D, v: ViewXform, s: Session, whole: bool
 }
 const tool = (id: string, name: string, icon: string, whole: boolean): Tool => ({
   id, name, icon, group: 'pathselect', cursor: 'default', Options: PathBar,
-  activate(s) { const d = s.committed.peek(); if (!holders(d).length && !hasShape(d)) notify('There is no path here yet. Draw one with the Pen or a shape tool.'); },
+  activate(s) { showWork(); const d = s.committed.peek(); if (!holders(d).length && !hasShape(d)) notify('There is no path here yet. Draw one with the Pen or a shape tool.'); },
   deactivate(s) { abort(s); picked = new Set(); },
   down: (e, s) => begin(s, e, whole), move: (e, s) => during(s, e), up: (_e, s) => finish(s), cancel: abort,
   key: (e, s) => keys(e, s, whole), overlay: (g, v, s) => draw(g, v, s, whole),

@@ -4,7 +4,7 @@ import { gauss, hash } from '../filters/kernels';
 import { inflate, type Rect } from '../geom';
 import { gradientAxis, gradientRamp, paintGradient } from '../gradient';
 import type { BlendMode, RGB } from '../model';
-import type { Shape } from './shape';
+import { blurred, type Shape } from './shape';
 
 /** One image an effect contributes, renderable region by region so painting on a styled layer stays quick. */
 export interface Part {
@@ -20,8 +20,8 @@ export interface Part {
   fixed?: boolean;
   /** Blank wherever the layer is solid for `reach` around: big layers skip their middles. */
   hollow?: boolean;
-  /** Uses the distance field, up to this far. */
-  edge?: number;
+  /** One colour all over `area`; render isn't needed then. */
+  flat?: RGB;
   /** Flat RGBA. */
   render(r: Rect): Uint8ClampedArray;
 }
@@ -90,14 +90,14 @@ function underlay(cov: Float32Array, { shape }: Ctx, r: Rect, fill: number): Flo
 
 /** Blurred outline (or its inverse) as 0..1, grown by choke first. dx,dy move it. */
 function halo(shape: Shape, r: Rect, size: number, grow: number, dx: number, dy: number, inverse: boolean): Float32Array {
-  const hard = size * grow, sigma = (size - hard) / 2, m = blurReach(sigma), q = { x: r.x - m - dx, y: r.y - m - dy, w: r.w + 2 * m, h: r.h + 2 * m };
-  const p = new Float32Array(q.w * q.h);
-  if (hard >= 0.5) { const e = shape.edge(q, hard + 1); for (let i = 0; i < p.length; i++) p[i] = unit(hard + 0.5 + (inverse ? e[i] : -e[i])); }
-  else { const a = shape.alpha(q); for (let i = 0; i < p.length; i++) p[i] = (inverse ? 255 - a[i] : a[i]) / 255; }
-  if (!m) return p;
-  const b = gauss(p, q.w, q.h, sigma), out = new Float32Array(r.w * r.h);
-  for (let y = 0; y < r.h; y++) out.set(b.subarray((y + m) * q.w + m, (y + m) * q.w + m + r.w), y * r.w);
-  return out;
+  const hard = size * grow, sigma = (size - hard) / 2, m = blurReach(sigma), hardened = hard >= 0.5;
+  const plane = (q: Rect) => {
+    const p = new Float32Array(q.w * q.h);
+    if (hardened) { const e = shape.edge(q, hard + 1); for (let i = 0; i < p.length; i++) p[i] = unit(hard + 0.5 + (inverse ? e[i] : -e[i])); }
+    else { const a = shape.alpha(q); for (let i = 0; i < p.length; i++) p[i] = (inverse ? 255 - a[i] : a[i]) / 255; }
+    return p;
+  };
+  return shape.field(`halo ${size} ${grow} ${inverse}`, m + (hardened ? Math.ceil(hard) + 2 : 0), +inverse, +!inverse, q => blurred(q, sigma, m, plane)).read(shape, { ...r, x: r.x - dx, y: r.y - dy });
 }
 function speckle(cov: Float32Array, r: Rect, amount: number, c: Float32Array | null): Float32Array {
   if (c) for (let i = 0; i < cov.length; i++) cov[i] = curve(c, cov[i]);
@@ -110,7 +110,7 @@ function shadow(e: LayerEffectShadow, k: Ctx, inner: boolean): Part[] {
   const pad = Math.ceil(size * g) + blurReach((size * (1 - g)) / 2) + 1, { bounds } = k.shape, out = inflate(bounds, pad);
   return [{
     where: inner ? 'inside' : 'below', blend: e.blendMode ?? 'multiply', opacity: e.opacity ?? 0.75, reach: pad + Math.max(Math.abs(dx), Math.abs(dy)),
-    area: inner ? bounds : { ...out, x: out.x + dx, y: out.y + dy }, hollow: inner ? !c?.[0] : e.layerConceals !== false, edge: size * g >= 0.5 ? size * g + 1 : undefined,
+    area: inner ? bounds : { ...out, x: out.x + dx, y: out.y + dy }, hollow: inner ? !c?.[0] : e.layerConceals !== false,
     render: r => { const cov = speckle(halo(k.shape, r, size, g, dx, dy, inner), r, 0, c); return tint(inner || e.layerConceals === false ? cov : underlay(cov, k, r, k.fill), colour); },
   }];
 }
@@ -118,7 +118,7 @@ function glow(e: LayerEffectsOuterGlow & LayerEffectInnerGlow, k: Ctx, inner: bo
   const size = units(e.size, 5), g = choke(e.choke), c = contourCurve(e.contour), colour = psdColor(e.color, { r: 255, g: 255, b: 190 }), precise = e.technique === 'precise', gain = 1 / (2 * Math.max(0.01, e.range ?? 0.5));
   const pad = (precise ? Math.ceil(size) + 1 : Math.ceil(size * g) + blurReach((size * (1 - g)) / 2)) + 1, table = e.gradient ? ramp(e.gradient) : null, centre = inner && e.source === 'center';
   return [{
-    where: inner ? 'inside' : 'below', blend: e.blendMode ?? 'screen', opacity: e.opacity ?? 0.35, reach: pad, area: inner ? k.shape.bounds : inflate(k.shape.bounds, pad), hollow: !centre && !(inner && c?.[0]), edge: precise ? size + 1 : size * g >= 0.5 ? size * g + 1 : undefined,
+    where: inner ? 'inside' : 'below', blend: e.blendMode ?? 'screen', opacity: e.opacity ?? 0.35, reach: pad, area: inner ? k.shape.bounds : inflate(k.shape.bounds, pad), hollow: !centre && !(inner && c?.[0]),
     render: r => {
       let cov: Float32Array;
       if (precise) {
@@ -142,7 +142,7 @@ function glow(e: LayerEffectsOuterGlow & LayerEffectInnerGlow, k: Ctx, inner: bo
 }
 function solid(e: LayerEffectSolidFill, k: Ctx): Part[] {
   const c = psdColor(e.color, { r: 255, g: 0, b: 0 });
-  return [{ where: 'inside', blend: e.blendMode ?? 'normal', opacity: e.opacity ?? 1, reach: 0, area: k.shape.bounds, anchored: true, render: r => tint(new Float32Array(r.w * r.h).fill(1), c) }];
+  return [{ where: 'inside', blend: e.blendMode ?? 'normal', opacity: e.opacity ?? 1, reach: 0, area: k.shape.bounds, flat: c, render: () => new Uint8ClampedArray() }];
 }
 function gradientOverlay(e: LayerEffectGradientOverlay, k: Ctx): Part[] {
   const aligned = e.align !== false, box = aligned ? k.shape.bounds : k.canvas, style = (e.type ?? 'linear') as GradientStyle, [a, b] = gradientAxis(box, e.angle ?? 90, e.scale ?? 1, e.offset, style), table = ramp(e.gradient, e.reverse);
@@ -174,7 +174,7 @@ function stroke(e: LayerEffectStroke, k: Ctx): Part[] {
     for (let i = 0; i < cov.length; i++) px[i * 4 + 3] *= cov[i];
     return px;
   };
-  const base = { blend: e.blendMode ?? 'normal', opacity: e.opacity ?? 1, reach: Math.ceil(size) + 2, hollow: true, edge: size + 1, anchored: !!g, fixed: g?.align === false } as const, out: Part[] = [];
+  const base = { blend: e.blendMode ?? 'normal', opacity: e.opacity ?? 1, reach: Math.ceil(size) + 2, hollow: true, anchored: !!g, fixed: g?.align === false } as const, out: Part[] = [];
   if (outer) out.push({ ...base, where: 'below', area: inflate(shape.bounds, Math.ceil(outer) + 1), render: r => {
     const d = shape.edge(r, outer + 1), cov = new Float32Array(d.length);
     for (let i = 0; i < d.length; i++) cov[i] = unit(outer + 0.5 - d[i]);
@@ -189,32 +189,29 @@ function stroke(e: LayerEffectStroke, k: Ctx): Part[] {
 function bevel(e: LayerEffectBevel, k: Ctx): Part[] {
   const size = Math.max(1, units(e.size, 5)), style = e.style ?? 'inner bevel', depth = (e.strength ?? 1) * (e.direction === 'down' ? -1 : 1), half = size / 2, a = rad(e.angle ?? 120), h = rad(e.altitude ?? 30), { shape } = k;
   const sigma = e.technique === 'chisel hard' ? 0.6 : e.technique === 'chisel soft' ? Math.max(0.7, size * 0.08) : size / 4, soften = units(e.soften, 0) / 2, gloss = contourCurve(e.contour), profile = e.useShape ? contourCurve(e.shapeContour) : null;
-  const lx = Math.cos(a) * Math.cos(h), ly = -Math.sin(a) * Math.cos(h), lz = Math.sin(h), m = blurReach(sigma) + blurReach(soften) + 2;
+  const lx = Math.cos(a) * Math.cos(h), ly = -Math.sin(a) * Math.cos(h), lz = Math.sin(h), mz = blurReach(sigma), ms = blurReach(soften) + 1, m = mz + ms + 1;
   const rise = style === 'inner bevel' ? (d: number) => -d / size : style === 'outer bevel' ? (d: number) => 1 - d / size : style === 'pillow emboss' ? (d: number) => Math.abs(d) / half : (d: number) => 0.5 - d / size;
   const tall = (style === 'pillow emboss' ? half : size) * depth;
   /** Light minus the light on flat ground: > 0 highlight, < 0 shadow, both scaled to 1. */
   const shade = (r: Rect): Float32Array => {
-    const q = inflate(r, m), d = shape.edge(q, size + 1);
-    for (let i = 0; i < d.length; i++) d[i] = curve(profile, unit(rise(d[i]))) * tall;
-    const z = gauss(d, q.w, q.h, sigma), { w } = q;
+    const q = inflate(r, ms), { w } = q, height = (d: number) => curve(profile, unit(rise(d)));
+    // The blurred heights are kept, so turning the light or changing the depth only shades them again.
+    const z = shape.field(`height ${style} ${size} ${sigma} ${JSON.stringify(e.useShape && e.shapeContour)}`, Math.ceil(size) + 2 + mz, height(1e6), height(-1e6), p => blurred(p, sigma, mz, b => { const d = shape.edge(b, size + 1); for (let i = 0; i < d.length; i++) d[i] = height(d[i]); return d; })).read(shape, q);
     let v: Float32Array = new Float32Array(z.length);
     v.fill(curve(gloss, lz));
     for (let y = 1; y < q.h - 1; y++) for (let i = y * w + 1, end = (y + 1) * w - 1; i < end; i++) {
-      const gx = (z[i + 1] - z[i - 1]) / 2, gy = (z[i + w] - z[i - w]) / 2;
+      const gx = ((z[i + 1] - z[i - 1]) / 2) * tall, gy = ((z[i + w] - z[i - w]) / 2) * tall;
       if (gx || gy) v[i] = curve(gloss, unit((lz - gx * lx - gy * ly) / Math.sqrt(1 + gx * gx + gy * gy)));
     }
     if (soften > 0) v = gauss(v, q.w, q.h, soften);
     const out = new Float32Array(r.w * r.h);
-    for (let y = 0, o = 0; y < r.h; y++) for (let x = 0, i = (y + m) * w + m; x < r.w; x++, i++, o++) { const u = v[i] - lz; out[o] = Math.abs(u) < 1e-4 ? 0 : u > 0 ? u / Math.max(0.05, 1 - lz) : u / Math.max(0.05, lz); }
+    for (let y = 0, o = 0; y < r.h; y++) for (let x = 0, i = (y + ms) * w + ms; x < r.w; x++, i++, o++) { const u = v[i] - lz; out[o] = Math.abs(u) < 1e-4 ? 0 : u > 0 ? u / Math.max(0.05, 1 - lz) : u / Math.max(0.05, lz); }
     return out;
   };
-  // Highlight and shadow of one side share a rendering.
   const both = (where: Part['where'], area: Rect): Part[] => {
-    const kept = new Map<string, Float32Array>();
-    const get = (r: Rect) => { const n = `${r.x},${r.y},${r.w},${r.h}`; let v = kept.get(n); if (v) kept.delete(n); else kept.set(n, (v = shade(r))); return v; };
     const one = (sign: number, c: RGB, blend: BlendMode, opacity: number): Part => ({
-      where, blend, opacity, area, reach: Math.ceil(size) + m, hollow: where === 'below' || !gloss, edge: size + 1, render: r => {
-        const s = get(r), cov = new Float32Array(s.length);
+      where, blend, opacity, area, reach: Math.ceil(size) + m, hollow: where === 'below' || !gloss, render: r => {
+        const s = shade(r), cov = new Float32Array(s.length);
         for (let i = 0; i < s.length; i++) cov[i] = unit(s[i] * sign);
         return tint(where === 'below' ? underlay(cov, k, r, k.fill) : cov, c);
       },

@@ -64,7 +64,8 @@ export const filterDialog = (run: FilterRun, initial: Values) => function Filter
   return (
     <Dialog title={def.label} modeless width={390} onOk={ok} okDisabled={working} onCancel={() => close(null)} side={<Check checked={on} onChange={setOn}>Preview</Check>}>
       <Pane run={run} values={v} />
-      {def.params.map(p => <Control key={p.key} p={p} v={v} set={(k, x) => setV(o => ({ ...o, [k]: x }))} />)}
+      {/* Everything above and below takes 400 px: on a low window the settings scroll instead of running off the bottom. */}
+      <div style={{ maxHeight: 'calc(100vh - 400px)', overflowY: 'auto' }}>{def.params.map(p => <Control key={p.key} p={p} v={v} set={(k, x) => setV(o => ({ ...o, [k]: x }))} />)}</div>
     </Dialog>
   );
 };

@@ -1,5 +1,6 @@
 import { dialogs } from '../app/dialogs';
 import { screenMode, session, sessions, showPanels, showRulers } from '../app/state';
+import { carried } from './carry';
 import { Busy, StatusBar, Tabs, Toast } from './DocBar';
 import { Dock } from './Dock';
 import { Home } from './Home';
@@ -28,6 +29,7 @@ export function App() {
         {panels && <Dock />}
       </div>
       {dialogs.value.map(d => <d.C key={d.key} close={d.close as never} />)}
+      {carried.value && <div class="lay-ghost" style={{ left: carried.value.x + 12, top: carried.value.y + 8 }}>{carried.value.text}</div>}
       <Popup />
     </div>
   );

@@ -18,7 +18,7 @@ export function MenuBar() {
   }));
   const items = (i: number): Entries => {
     const base = commandEntries(MENUS[i][1]);
-    return MENUS[i][0] === 'Window' && sessions.value.length ? [...base, null, ...sessions.value.map(s => ({ label: s.name.value, checked: s === session.value, run: () => switchTo(s) }))] : base;
+    return MENUS[i][0] === 'Window' && sessions.value.length ? [...base, null, ...sessions.value.map(s => ({ label: s.name.value, checked: s === session.value, run: () => { switchTo(s); } }))] : base;
   };
   return (
     <div class="menubar" role="menubar">

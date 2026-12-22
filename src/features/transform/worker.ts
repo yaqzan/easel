@@ -2,7 +2,7 @@ import type { Mat3, Rect } from '../../core/geom';
 import { transformImage, type ResizeMethod } from '../../core/resample';
 import { TileImage, type Pixels } from '../../core/tiles';
 
-/** A band of one image transform. `tiles` holds only what the band reads. */
+/** A piece of one image transform. `tiles` holds only what the piece reads. */
 export interface Task { id: number; ch: 1 | 4; fill: number; ox: number; oy: number; tiles: Map<number, Pixels>; bounds: Rect; m: Mat3; q: ResizeMethod; clip: Rect }
 export interface Done { id: number; ox: number; oy: number; tiles: Map<number, Pixels>; error?: string }
 

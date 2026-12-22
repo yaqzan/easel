@@ -17,9 +17,11 @@ import { transformImage, type Interpolation } from '../../core/resample';
 import type { TileImage } from '../../core/tiles';
 import { transformPreview } from '../../render';
 import { Btn, Check, Num, Sel } from '../../ui/kit';
+import { alone } from './doc';
 import { arrowCursor, constrain45, crosshair, handle, inside, near, outline, pill } from './draw';
 import { floatDoc, lift, moveMaskPixels, pasteOver, remember, visibleIn } from './float';
-import { isBackground, join, lockReason, replaceLayers, setMask, transformBounds, transformLayers } from './layers';
+import { isBackground } from '../layers/ops';
+import { join, lockReason, rebase, replaceLayers, setMask, transformBounds, transformLayers } from './layers';
 import { bend, full, handlePoints, isIdentity, mirrored, moved, moveRef, params, projective, refDoc, rotated, scaled, start, withParams, type Bend, type Params, type Shape } from './matrix';
 import { transformImages, warm } from './pool';
 import { drawHits, snapMove, snapPoint, targets, type Hit, type Targets } from './snap';
@@ -71,7 +73,7 @@ function target(s: Session): Target | string {
   }
   if (sel && ls.length === 1 && l.kind === 'raster') {
     if (!l.visible) return `"${l.name}" is hidden.`;
-    if (l.lockPixels || (l.lockPosition && !isBackground(l))) return `"${l.name}" is locked.`;
+    if (l.lockPixels || (l.lockPosition && !isBackground(d, l))) return `"${l.name}" is locked.`;
     if (!visibleIn(l.image, sel)) return 'The selected area is empty on this layer.';
     const f = lift(d, l), box = f.image.bounds();
     if (!box) return 'The selected area is empty on this layer.';
@@ -99,7 +101,7 @@ const slowly = <T,>(box: Rect, m: Mat3, fn: () => Promise<T>) => { const o = bou
 
 // ---- the modal session ---------------------------------------------------------------------------
 
-interface Live { s: Session; base: Doc; t: Target; mode: Mode; back: string; undo: Shape[]; busy: boolean; editing: boolean }
+interface Live { s: Session; base: Doc; /** Place in history it started from. */ at: number; t: Target; mode: Mode; back: string; undo: Shape[]; busy: boolean; editing: boolean }
 const live = signal<Live | null>(null), shape = signal<Shape | null>(null), mode = signal<Mode>('free');
 /** For Transform Again: the matrix with the reference point at the origin. */
 let again: { n: Mat3; ref: Point; rel: Point; ids: string; doc: Doc; label: string } | null = null;
@@ -125,11 +127,11 @@ function begin(s: Session, m: Mode): boolean {
   warm();
   getTool(back)?.deactivate?.(s);
   batch(() => {
-    live.value = { s, base: s.committed.peek(), t, mode: m, back, undo: [], busy: false, editing: false };
+    live.value = { s, base: s.committed.peek(), at: s.index.peek(), t, mode: m, back, undo: [], busy: false, editing: false };
     mode.value = m; toolId.value = TOOL;
     if (t.stage && t.stage.doc !== s.committed.peek()) s.preview(t.stage.doc);
     show(start(t.box));
-    modal.value = { name: 'transform', commit: () => void commit(), cancel: () => finish(null), undo: back1, Options };
+    modal.value = { name: 'transform', commit, cancel: () => finish(null), undo: back1, autoCommit: true, Options };
   });
   return true;
 }
@@ -153,11 +155,11 @@ async function commit(): Promise<void> {
   if (isIdentity(m)) { finish(null); return; }
   l.busy = true; drag = null;
   try {
-    const doc = await slowly(l.t.box, m, () => l.t.build(m, interp.peek()));
+    const next = await alone('transform', () => slowly(l.t.box, m, () => l.t.build(m, interp.peek())));
     if (live.peek() !== l) return;
-    // Something else changed the document (history panel): keep that rather than overwrite it.
-    if (l.s.committed.peek() !== l.base) { finish(null); notify('The document changed, so the transform was dropped.'); return; }
-    const label = MODES.find(x => x[0] === l.mode)![1];
+    if (l.s.index.peek() < l.at) { finish(null); notify('The transform was dropped, because you went back to an earlier state.'); return; }
+    // The click that applied it may also have picked another layer.
+    const doc = rebase(l.base, l.s.committed.peek(), next), label = MODES.find(x => x[0] === l.mode)![1];
     const r = refDoc(t);
     noteAgain(m, apply(invert(m)!, r.x, r.y), l.t.box, l.t.ids, doc, label);
     finish(() => l.s.commit(label, doc));
@@ -261,7 +263,13 @@ const pointer = {
     warned = false;
   },
   move(e: ToolEvent): void { dragTo(e); if (drag) cursorFor(e); },
-  up(e: ToolEvent): void { if (drag?.moved) dragTo(e); drag = null; redrawOverlay(); },
+  up(e: ToolEvent): void {
+    const g = drag;
+    if (g?.moved) dragTo(e);
+    drag = null; redrawOverlay();
+    // A click outside the box applies it.
+    if (g && !g.moved && g.h.on === 'rotate') void commit();
+  },
   cancel(): void { if (drag?.moved) back1(); drag = null; },
 };
 const cursorFor = (e: ToolEvent) => { const l = live.peek(), t = shape.peek(); if (l && t && drag?.h.on !== 'inside') cursor = cursorAt(t, l.t.box, xform(l.s.view.peek()), { x: e.sx, y: e.sy }, e.ctrl); };
@@ -357,8 +365,7 @@ command('edit.freeTransform', 'free'); command('edit.scale', 'scale'); command('
 async function now(s: Session, label: string, make: (box: Rect, t: Target) => { m: Mat3; ref: Point }): Promise<void> {
   const t = target(s);
   if (typeof t === 'string') { notify(t); return; }
-  const base = s.committed.peek(), { m, ref } = make(t.box, t), doc = await slowly(t.box, m, () => t.build(m, interp.peek()));
-  if (s.committed.peek() !== base) return;
+  const base = s.committed.peek(), { m, ref } = make(t.box, t), next = await alone(label, () => slowly(t.box, m, () => t.build(m, interp.peek()))), doc = rebase(base, s.committed.peek(), next);
   noteAgain(m, ref, t.box, t.ids, doc, label);
   s.commit(label, doc);
 }

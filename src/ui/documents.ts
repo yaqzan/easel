@@ -1,7 +1,8 @@
 import { effect } from '@preact/signals';
+import { dialogs } from '../app/dialogs';
 import type { Session } from '../app/session';
 import { activeId, session, sessions } from '../app/state';
-import { currentTool, modal } from '../app/tools';
+import { currentTool, modal, ready } from '../app/tools';
 import type { Doc } from '../core/model';
 
 /** Moving between open documents: tools finish in the old one and start in the new one. */
@@ -11,10 +12,13 @@ function leave(s: Session): void {
   currentTool()?.deactivate?.(s);
   shown = null;
 }
-export function switchTo(s: Session): void {
-  if (session.peek() === s) return;
+/** Bring a document forward. False when a dialog, transform or crop has to be finished first. */
+export function switchTo(s: Session): boolean {
+  if (session.peek() === s) return true;
+  if (dialogs.peek().length || !ready()) return false;
   if (session.peek()) leave(session.peek()!);
   activeId.value = s.id;
+  return true;
 }
 
 /** The state each document was opened in: the snapshot on top of the History panel, kept even when old steps are dropped. */

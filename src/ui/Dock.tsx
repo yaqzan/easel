@@ -1,12 +1,13 @@
 import chevron from 'lucide-static/icons/chevron-down.svg?raw';
 import type { ComponentType } from 'preact';
+import { dialogs } from '../app/dialogs';
 import { LayersPanel } from '../features/layers/Panel';
 import { ColorPanel, SwatchesPanel } from './Color';
 import { HistoryPanel } from './History';
 import { NavigatorPanel } from './Navigator';
 import { AdjustmentsPanel, PropertiesPanel } from './Properties';
 import { Icon } from './kit';
-import { collapse, dock, GROUPS, setHeight, showPanel, TITLES, type PanelId } from './panels';
+import { collapse, dock, GROUPS, heightOf, setHeight, showPanel, TITLES, type PanelId } from './panels';
 
 const PANELS: Record<PanelId, ComponentType> = { color: ColorPanel, swatches: SwatchesPanel, navigator: NavigatorPanel, properties: PropertiesPanel, adjustments: AdjustmentsPanel, layers: LayersPanel, history: HistoryPanel };
 
@@ -14,7 +15,7 @@ const PANELS: Record<PanelId, ComponentType> = { color: ColorPanel, swatches: Sw
 export function Dock() {
   const d = dock.value;
   return (
-    <aside class="dock" style={{ width: d.width }}>
+    <aside class="dock" inert={dialogs.value.length > 0} style={{ width: d.width }}>
       <div class="dock-edge" onPointerDown={e => {
         const el = e.currentTarget, x = e.clientX, w = d.width;
         el.setPointerCapture(e.pointerId);
@@ -24,14 +25,14 @@ export function Dock() {
       {GROUPS.map((ids, g) => {
         const closed = d.closed[g], last = g === GROUPS.length - 1, P = PANELS[d.tab[g]];
         return (
-          <section key={g} class={`group${closed ? ' closed' : ''}${last ? ' last' : ''}`} style={!last && !closed ? { height: d.heights[g] } : undefined}>
+          <section key={g} class={`group${closed ? ' closed' : ''}${last ? ' last' : ''}`} style={!last && !closed ? { height: heightOf(d.heights[g]) } : undefined}>
             <header onDblClick={() => collapse(g, !closed)}>
               {ids.map(id => <button key={id} type="button" role="tab" aria-selected={!closed && d.tab[g] === id} class={d.tab[g] === id ? 'active' : ''} onClick={() => showPanel(id)}>{TITLES[id]}</button>)}
               <button type="button" class={`fold-group${closed ? ' shut' : ''}`} title={closed ? 'Expand' : 'Collapse'} aria-label={closed ? 'Expand' : 'Collapse'} onClick={() => collapse(g, !closed)}><Icon svg={chevron} size={13} /></button>
             </header>
             {!closed && <div class={`panel panel-${d.tab[g]}`}><P /></div>}
             {!closed && !last && <div class="group-edge" onPointerDown={e => {
-              const el = e.currentTarget, y = e.clientY, h = d.heights[g];
+              const el = e.currentTarget, y = e.clientY, h = el.parentElement!.offsetHeight;
               el.setPointerCapture(e.pointerId);
               el.onpointermove = m => setHeight(g, h + m.clientY - y);
               el.onpointerup = el.onpointercancel = () => { el.onpointermove = el.onpointerup = el.onpointercancel = null; };

@@ -1,12 +1,24 @@
-import type { EditTarget } from '../../app/target';
+import { editTarget, type EditTarget } from '../../app/target';
 import type { Session } from '../../app/session';
 import { compositeDoc } from '../../core/composite';
 import { union, type Rect } from '../../core/geom';
-import { docRect, findLayer, hasPixels, walk, type Doc } from '../../core/model';
+import { docRect, findLayer, hasPixels, locate, walk, type Doc } from '../../core/model';
 import { readRGBA } from '../../core/paint/shaders';
 import { TileImage, type Pixels } from '../../core/tiles';
 import type { SampleFrom } from './settings';
 
+/** What painting acts on. A hidden or locked group covers the layers inside it. */
+export function paintTarget(s: Session, d: Doc = s.committed.peek()): EditTarget | string {
+  const t = editTarget(s, d);
+  if (typeof t === 'string' || t.kind !== 'pixels') return t;
+  let { lockAlpha } = t;
+  for (let g = locate(d, t.layerId!)?.parent; g; g = locate(d, g.id)?.parent) {
+    if (g.lockPixels) return `"${g.name}" is locked.`;
+    if (!g.visible) return `"${g.name}" is hidden.`;
+    lockAlpha ||= g.lockAlpha;
+  }
+  return { ...t, lockAlpha };
+}
 /** Reads what a tool copies from as flat RGBA: the edited image itself, or the visible picture. */
 export function sampler(doc: Doc, t: EditTarget, from: SampleFrom): (r: Rect) => Pixels {
   if (from === 'current') return r => readRGBA(t.image, r);

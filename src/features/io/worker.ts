@@ -2,7 +2,7 @@ import { compositeDoc } from '../../core/composite';
 import { type Doc, hasPixels, type Layer, walk } from '../../core/model';
 import { docFromPsd, psdFromDoc } from '../../core/psd';
 import { TileImage } from '../../core/tiles';
-import { readPpi } from './metadata';
+import { keepJpegMetadata, readPpi } from './metadata';
 import { fitInto, readBitmap, resizeBitmap, thumbnail } from './pixels';
 import { encodePng } from './png';
 import { type EncodeOptions, type Encoded, type Jobs, type OpenedImage, type OpenedPsd, revive } from './protocol';
@@ -51,6 +51,7 @@ const jobs: { [K in keyof Jobs]: (a: Parameters<Jobs[K]>[0]) => Promise<ReturnTy
     return { bytes: psdFromDoc(doc, { psb, composite: px.data, thumbnail: { width: small.width, height: small.height, data } }), thumb };
   },
   async flatten({ doc }) { flat = new ImageData(compositeDoc(doc), doc.width, doc.height); },
+  async merged({ doc, rect }) { const image = TileImage.from(4, rect, compositeDoc(doc, rect)); image.bounds(); return { image }; },
   async encode(o) { return encode(flat!, o); },
   async release() { flat = null; },
   async canEncode({ format }) {
@@ -72,7 +73,8 @@ async function encode(px: ImageData, o: EncodeOptions): Promise<Encoded> {
   if (o.format === 'png') return { blob: await encodePng(data, width, height, o.ppi), width, height };
   const c = new OffscreenCanvas(width, height);
   c.getContext('2d')!.putImageData(new ImageData(data, width, height), 0, 0);
-  return { blob: await c.convertToBlob({ type: TYPES[o.format], quality: o.quality / 100 }), width, height };
+  const blob = await c.convertToBlob({ type: TYPES[o.format], quality: o.quality / 100 });
+  return { blob: o.format === 'jpg' && o.ppi ? await keepJpegMetadata(blob, null, o.ppi) : blob, width, height };
 }
 
 /** More than one frame means an animation, of which only the first picture is opened. */

@@ -5,6 +5,7 @@ import { clamp } from '../../core/geom';
 import { newDoc, type RGB } from '../../core/model';
 import { Btn, Dialog, Group, Num, Row, Sel, Swatch } from '../../ui/kit';
 import { useState } from 'preact/hooks';
+import { clipboardSize } from '../select/clipboard';
 import { show } from './open';
 import './io.css';
 
@@ -25,24 +26,13 @@ const PRESETS: Record<string, readonly Preset[]> = {
 };
 const last = persisted<Settings>('newDoc', { w: 1920, h: 1080, unit: 'px', ppi: 72, back: 'white', color: { r: 128, g: 128, b: 128 } });
 
-/** Size of the picture on the clipboard, or null. */
-async function clipboardSize(): Promise<{ w: number; h: number } | null> {
-  try {
-    for (const item of await navigator.clipboard.read()) {
-      const type = item.types.find(t => t.startsWith('image/'));
-      if (type) { const b = await createImageBitmap(await item.getType(type)), size = { w: b.width, h: b.height }; b.close(); return size; }
-    }
-  } catch { /* not allowed, or nothing usable there */ }
-  return null;
-}
-
-function NewDialog({ close, name: suggested }: DialogProps<Settings & { name: string }> & { name: string }) {
-  const [s, set] = useState(last.value), [name, setName] = useState(suggested), [tab, setTab] = useState('Screen'), [note, setNote] = useState('');
+function NewDialog({ close, name: suggested, size: copied }: DialogProps<Settings & { name: string }> & { name: string; size: { w: number; h: number } | null }) {
+  const [s, set] = useState<Settings>({ ...last.value, ...(copied && { ...copied, unit: 'px', ppi: 72 }) }), [name, setName] = useState(suggested), [tab, setTab] = useState('Screen'), [note, setNote] = useState('');
   const w = Math.round(toPx(s.w, s.unit, s.ppi)), h = Math.round(toPx(s.h, s.unit, s.ppi));
   const tooBig = w > MAX || h > MAX || w * h > MAX_AREA, bad = !(w >= 1 && h >= 1) || tooBig;
   const patch = (p: Partial<Settings>) => set({ ...s, ...p });
   const size = (label: string, k: 'w' | 'h') => <Num label={label} width={74} value={s[k]} min={s.unit === 'px' ? 1 : 0.01} step={s.unit === 'px' ? 1 : 0.01} onInput={v => patch({ [k]: v })} />;
-  const pasteSize = async () => { const c = await clipboardSize(); if (c) { patch({ ...c, unit: 'px', ppi: 72 }); setNote(''); } else setNote('There is no picture on the clipboard.'); };
+  const pasteSize = async () => { const c = await clipboardSize(true); if (c) { patch({ ...c, unit: 'px', ppi: 72 }); setNote(''); } else setNote('There is no picture on the clipboard.'); };
   return (
     <Dialog title="New Document" width={690} okLabel="Create" okDisabled={bad} onOk={() => { last.value = s; close({ ...s, w, h, name }); }} onCancel={() => close(null)}>
       <div class="io-new">
@@ -77,7 +67,8 @@ function NewDialog({ close, name: suggested }: DialogProps<Settings & { name: st
 export async function newDocument(): Promise<void> {
   let n = 1;
   while (sessions.peek().some(s => s.name.peek() === `Untitled-${n}`)) n++;
-  const r = await openDialog<Settings & { name: string }>(p => <NewDialog {...p} name={`Untitled-${n}`} />);
+  const size = await clipboardSize(false);
+  const r = await openDialog<Settings & { name: string }>(p => <NewDialog {...p} size={size} name={`Untitled-${n}`} />);
   if (!r) return;
   const back = { white: { r: 255, g: 255, b: 255 }, black: { r: 0, g: 0, b: 0 }, transparent: null, custom: r.color }[r.back];
   await show(new Session(r.name.trim() || `Untitled-${n}`, newDoc(r.w, r.h, back, r.ppi), 'New'));

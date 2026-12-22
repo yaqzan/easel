@@ -71,6 +71,9 @@ p{margin:0}
 .modes{display:flex;flex-wrap:wrap;justify-content:center;gap:1px;padding-bottom:6px}
 .qm-icon{width:18px;height:13px;border:1.5px solid currentColor;border-radius:1px;background:radial-gradient(circle at center,transparent 3px,currentColor 3.5px)}.qm.active .qm-icon{color:#ff8a80}
 
+/* Too short for one column: two, so the colours at the bottom stay in reach. */
+@media (max-height:808px){.toolbar{width:68px}.toolbar .tools hr{width:56px}.expand{display:none}}
+
 /* ---- documents */
 .tabs{display:flex;height:27px;flex:none;background:var(--panel2);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 .tab{display:flex;align-items:center;gap:6px;max-width:380px;padding:0 5px 0 12px;border-right:1px solid var(--line);color:var(--dim);flex:none}

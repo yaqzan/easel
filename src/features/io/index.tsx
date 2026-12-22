@@ -41,7 +41,8 @@ addEventListener('drop', async e => {
   await (onPicture ? placeFiles(good.map(g => g.file)) : openFiles(good.map(g => g.file), good.map(g => g.handle)));
 });
 
-addEventListener('beforeunload', e => { if (sessions.peek().some(s => s.dirty.peek())) e.preventDefault(); });
+// Text being typed, a transform or a crop box isn't in the document yet, but it is work too.
+addEventListener('beforeunload', e => { if (modal.peek() || sessions.peek().some(s => s.dirty.peek())) e.preventDefault(); });
 
 /** Files double-clicked in the system's file manager, once Easel is installed. */
 declare global { interface Window { launchQueue?: { setConsumer(fn: (p: { files: readonly FileSystemFileHandle[] }) => void): void } } }

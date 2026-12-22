@@ -1,9 +1,10 @@
 import { getCompositeImageData, getLayerImageData, getLayerMaskImageData, getLayerRealMaskImageData, readPsd, type Layer as PsdLayer, type LayerMaskData, type PixelData, type Psd, type ReadOptions } from 'ag-psd';
 import { blurMask } from '../blur';
 import { psdColor } from '../color';
+import { withGlobalLight } from '../effects/light';
 import { inflate, intersect, outset, rectEq, rectOfPoints, type Rect } from '../geom';
 import { gradientAxis, gradientRamp, paintGradient } from '../gradient';
-import { docRect, type Doc, type FillLayer, type Layer, layerBase, type LayerBase, type PsdPassthrough, rasterLayer, type Shape, type VectorContent, walk } from '../model';
+import { docRect, type Doc, type FillLayer, type Layer, layerBase, type LayerBase, type PsdPassthrough, type RasterLayer, rasterLayer, type Shape, type VectorContent, walk } from '../model';
 import { TileImage } from '../tiles';
 import { rasterizePaths, renderFill, renderShape, renderText } from '../vector';
 import { canRasterize, hasChannel, liveOf, strokeOf, to8bit } from './shared';
@@ -18,8 +19,8 @@ export interface PsdImport {
 interface Ctx { canvas: Rect; ppi: number; /** 8-bit RGB: the file's compressed channels can be written back untouched. */ native: boolean; warn(s: string): void; step(): void }
 
 const MODES: Record<number, string> = { 0: 'bitmap', 1: 'grayscale', 2: 'indexed', 4: 'CMYK', 7: 'multichannel', 8: 'duotone', 9: 'Lab' };
-/** Bookkeeping blocks nobody misses. */
-const BENIGN = new Set(['cinf', 'extn', 'extd', 'GenI', 'OCIO', 'CAI ', 'Mtrn', 'Mt16', 'Mt32', 'Alph', 'Layr', 'LMsk']);
+/** Bookkeeping blocks nobody misses. The numbers are file-level ones: printing, autosave, old previews. */
+const BENIGN = new Set(['cinf', 'extn', 'extd', 'GenI', 'OCIO', 'CAI', 'Mtrn', 'Mt16', 'Mt32', 'Alph', 'Layr', 'LMsk', '1000', '1001', '1003', '1030', '1033', '1071', '1084', '1086', '1087', 'MeSa']);
 
 function parse(buf: ArrayBuffer, o: ReadOptions): Psd {
   try { return readPsd(buf, o); } catch (e) { throw new Error('The file is damaged or incomplete.', { cause: e }); }
@@ -31,13 +32,16 @@ export function docFromPsd(buf: ArrayBuffer, onProgress?: (done: number, total: 
   const mode = head.getUint16(24), depth = head.getUint16(22);
   if (mode > 6) throw new Error(`${MODES[mode] ?? 'This kind of'} PSD files can't be opened. Convert the file to RGB first.`);
 
-  const warnings: string[] = [], lost: string[] = [], unknown = new Set<string>();
+  const warnings: string[] = [], lost: string[] = [], unknown = new Set<string>(), lose = (s: string) => { if (!lost.includes(s)) lost.push(s); };
   const psd = parse(buf, {
     useRawData: true, useRawThumbnail: true, totalMemoryLimit: undefined, logMissingFeatures: true,
-    log: (m: unknown) => {
-      const key = /^Unhandled additional info: (.{4})/.exec(String(m))?.[1];
-      if (key && !BENIGN.has(key)) unknown.add(key.trim());
-      else if (String(m).startsWith('Skipped pattern')) unknown.add('patterns');
+    log: (...a: unknown[]) => {
+      const m = a.map(String).join(' '), what = /^(Unhandled|Skipped) (.+)/.exec(m)?.[2];
+      if (!what) return;
+      if (what.startsWith('pattern')) lose('pattern swatches');
+      else if (/smart filter|Camera Raw/.test(what)) lose("smart filters Easel doesn't know");
+      else if (what.startsWith('effect keys')) lose("layer style settings Easel doesn't know");
+      else { const key = /(?:: |key |#4000 )([^(]+)/.exec(what)?.[1].trim() ?? what; if (!BENIGN.has(key.split(' ')[0])) unknown.add(key); }
     },
   });
   const native = mode === 3 && depth === 8, res = { ...psd.imageResources };
@@ -49,10 +53,11 @@ export function docFromPsd(buf: ArrayBuffer, onProgress?: (done: number, total: 
   }
   const profile = res.iccProfile && iccName(res.iccProfile);
   if (profile && !/srgb/i.test(profile)) warnings.push(`Colors are shown as sRGB; the file uses the "${profile}" profile.`);
-  if (unknown.has('patterns')) { lost.push('pattern swatches'); unknown.delete('patterns'); }
-  if (unknown.size) lost.push(`some layer data Easel doesn't know (${[...unknown].join(', ')})`);
+  if (unknown.size) lost.push(`some data Easel doesn't know (${[...unknown].join(', ')})`);
   // Saved selections live as extra channels in the flattened image, which can't be written back.
-  if ((psd.channels ?? 3) > ({ 1: 1, 3: 3, 4: 4 } as Record<number, number>)[mode] + (psd.rawCompositeDataInfo?.globalAlpha ? 1 : 0) && res.alphaChannelNames?.some(n => n !== 'Transparency')) lost.push('saved selections (alpha channels)');
+  // One of them may be the picture's transparency; in a file without layers that is also an unnamed one.
+  const extra = (psd.channels ?? 3) - (({ 3: 3, 4: 4 } as Record<number, number>)[mode] ?? 1), names = res.alphaChannelNames ?? [];
+  if (extra > (psd.rawCompositeDataInfo?.globalAlpha || names[0] === 'Transparency' || (!psd.children?.length && extra > names.length) ? 1 : 0)) lost.push('saved selections (alpha channels)');
   for (const k of ['alphaChannelNames', 'alphaIdentifiers', 'alphaChannelDisplayInfo'] as const) delete res[k];
 
   const ri = res.resolutionInfo, ppi = ri?.horizontalResolution ? ri.horizontalResolution * (ri.horizontalResolutionUnit === 'PPCM' ? 2.54 : 1) : 72;
@@ -63,6 +68,11 @@ export function docFromPsd(buf: ArrayBuffer, onProgress?: (done: number, total: 
 
   let layers = (psd.children ?? []).map((l, i) => readLayer(l, ctx, i === 0));
   if (!layers.length) layers = [flattened(psd, ctx)];
+  else if (psd.rawCompositeData && res.versionInfo?.hasRealMergedData !== false && layers.every(l => l.kind === 'raster' && !l.image.bounds())) {
+    // Some programs store a flat picture next to one empty layer.
+    const whole = flattened(psd, ctx);
+    if (whole.image.bounds()) layers = [whole];
+  }
 
   const active: number[] = [], picked = new Set(res.layerSelectionIds);
   if (picked.size) walk(layers, l => { if (l.psd?.raw.id != null && picked.has(l.psd.raw.id)) active.push(l.id); });
@@ -70,15 +80,13 @@ export function docFromPsd(buf: ArrayBuffer, onProgress?: (done: number, total: 
 
   const guides = res.gridAndGuidesInformation?.guides ?? [];
   const { children: _c, imageData: _i, rawCompositeData: _r, rawCompositeDataInfo: _ri, channels: _ch, colorMode: _m, bitsPerChannel: _b, palette: _p, ...rest } = psd;
-  return {
-    doc: {
-      width: psd.width, height: psd.height, layers, active, selection: null, ppi,
-      guides: { x: guides.filter(g => g.direction === 'vertical').map(g => g.location), y: guides.filter(g => g.direction === 'horizontal').map(g => g.location) },
-      path: res.workPath?.paths.length ? res.workPath.paths : null,
-      psd: { ...rest, imageResources: res },
-    },
-    warnings, lost,
+  const doc: Doc = {
+    width: psd.width, height: psd.height, layers, active, selection: null, ppi,
+    guides: { x: guides.filter(g => g.direction === 'vertical').map(g => g.location), y: guides.filter(g => g.direction === 'horizontal').map(g => g.location) },
+    path: res.workPath?.paths.length ? res.workPath.paths : null,
+    psd: { ...rest, imageResources: res },
   };
+  return { doc: res.globalAngle === undefined ? doc : withGlobalLight(doc), warnings, lost };
 }
 
 function readLayer(l: PsdLayer, ctx: Ctx, bottom: boolean): Layer {
@@ -126,7 +134,7 @@ function readLayer(l: PsdLayer, ctx: Ctx, bottom: boolean): Layer {
 }
 
 /** The flattened picture of a file saved without layers. */
-function flattened(psd: Psd, ctx: Ctx): Layer {
+function flattened(psd: Psd, ctx: Ctx): RasterLayer {
   const px = getCompositeImageData(psd);
   if (!px) throw new Error('The file has no picture in it.');
   const data = to8bit(px);

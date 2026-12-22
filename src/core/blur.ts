@@ -52,11 +52,3 @@ function conv(s: Float32Array, d: Float32Array, len: number, lines: number, k: F
 export function blurMask(data: ArrayLike<number>, w: number, h: number, sigma: number): Uint8ClampedArray<ArrayBuffer> {
   return new Uint8ClampedArray(blurPlane(Float32Array.from(data), w, h, sigma));
 }
-/** Blur straight RGBA correctly (premultiplies internally). */
-export function blurRGBA(data: Uint8ClampedArray, w: number, h: number, sigma: number): Uint8ClampedArray<ArrayBuffer> {
-  const n = w * h, out = new Uint8ClampedArray(n * 4), p = [0, 1, 2, 3].map(() => new Float32Array(n));
-  for (let i = 0; i < n; i++) { const a = data[i * 4 + 3]; p[3][i] = a; for (let c = 0; c < 3; c++) p[c][i] = data[i * 4 + c] * a; }
-  const b = p.map(x => blurPlane(x, w, h, sigma));
-  for (let i = 0; i < n; i++) { const a = b[3][i]; if (a > 0.001) for (let c = 0; c < 3; c++) out[i * 4 + c] = b[c][i] / a; out[i * 4 + 3] = a; }
-  return out;
-}

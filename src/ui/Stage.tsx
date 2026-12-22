@@ -4,9 +4,11 @@ import { canvasPick, dialogs } from '../app/dialogs';
 import { session, showExtras, showGrid, showGuides } from '../app/state';
 import { borrowed, currentTool, getTool, modal, overlays, overlayTick, redrawOverlay, toolId, type Tool, type ToolEvent } from '../app/tools';
 import { dpr, fit, panBy, stageSize, xform, zoomAt } from '../app/view';
-import { findLayer } from '../core/model';
+import { activeLayer, activeLayers, findLayer, hasPixels, nextName, rasterLayer } from '../core/model';
+import { maskPixels } from '../features/layers/merge';
 import { createRenderer, transformPreview } from '../render';
 import type { Session } from '../app/session';
+import { overTab } from './carry';
 import { guideDrag, type GuideDrag } from './guides';
 import { commandEntries, openMenu } from './Menu';
 
@@ -16,7 +18,7 @@ const selectionMenu = () => commandEntries(['select.none', 'select.inverse', 'se
 
 /** Pointer position over the stage in CSS px, for the ruler markers. */
 export const pointerAt = signal<{ x: number; y: number } | null>(null);
-let drag: { id: number; tool: Tool } | null = null;
+let drag: { id: number; tool: Tool; from: ToolEvent } | null = null;
 /** A tool has the mouse button down. */
 export const dragging = () => drag !== null;
 export function cancelDrag(): void {
@@ -25,6 +27,13 @@ export function cancelDrag(): void {
   if (s) t?.cancel?.(s);
   redrawOverlay();
 }
+/** What the move tool is dragging, for another document: the selected pixels, or the selected layers. */
+function carriedLayers(s: Session) {
+  const d = s.committed.peek(), l = activeLayer(d);
+  return d.selection && d.active.length === 1 && l && hasPixels(l) ? [rasterLayer(nextName(d, 'Layer'), maskPixels(l.image, d.selection))] : activeLayers(d);
+}
+/** Dialogs own everything but the view: their canvas only zooms and pans. */
+const toolNow = () => (dialogs.peek().length && borrowed.peek() !== 'zoom' ? getTool('hand') : currentTool());
 const placed = new WeakSet<Session>();
 /** First look at a document: whole image in view, small ones at 100%. Leaves a view someone already chose alone. */
 function firstView(s: Session): void {
@@ -48,7 +57,7 @@ export function Stage() {
       if (needGL && s) {
         needGL = false;
         const d = s.doc.peek(), solo = s.soloMask.peek();
-        renderer.render(d, s.view.peek(), { transforms: transformPreview.peek() ?? undefined, quickMask: s.quickMask.peek() ? d.selection : undefined, soloMask: solo != null ? findLayer(d, solo)?.mask?.image : null });
+        renderer.render(d, s.view.peek(), { transforms: transformPreview.peek() ?? undefined, quickMask: s.quickMask.peek() ? d.selection : s.redMask.peek() ? activeLayer(d)?.mask?.image : undefined, soloMask: solo != null ? findLayer(d, solo)?.mask?.image : null });
       }
       const r = dpr();
       og.setTransform(r, 0, 0, r, 0, 0); og.clearRect(0, 0, ov.width, ov.height);
@@ -70,14 +79,14 @@ export function Stage() {
     };
     const ro = new ResizeObserver(size); ro.observe(el); size();
     const stop = [
-      effect(() => { const s = session.value; if (s) firstView(s); if (s) { s.doc.value; s.view.value; s.quickMask.value; s.soloMask.value; } transformPreview.value; needGL = true; schedule(); }),
+      effect(() => { const s = session.value; if (s) firstView(s); if (s) { s.doc.value; s.view.value; s.quickMask.value; s.soloMask.value; s.redMask.value; } transformPreview.value; needGL = true; schedule(); }),
       effect(() => { overlayTick.value; showExtras.value; showGrid.value; showGuides.value; modal.value; schedule(); }),
       effect(() => { toolId.value; borrowed.value; modal.value; canvasPick.value; dialogs.value; session.value?.doc.value; setCursor(); schedule(); }),
     ];
 
     function setCursor() {
-      const t = drag?.tool ?? (dialogs.peek().length ? getTool('hand') : currentTool()), s = session.peek();
-      el.style.cursor = guide ? guide.cursor : canvasPick.value ? 'crosshair' : !s || !t ? 'default' : typeof t.cursor === 'function' ? t.cursor(s) : t.cursor ?? 'crosshair';
+      const t = drag?.tool ?? toolNow(), s = session.peek();
+      el.style.cursor = guide ? guide.cursor : canvasPick.value && !borrowed.value ? 'crosshair' : !s || !t ? 'default' : typeof t.cursor === 'function' ? t.cursor(s) : t.cursor ?? 'crosshair';
     }
     const ev = (e: PointerEvent, clicks = 1): ToolEvent => {
       const b = el.getBoundingClientRect(), sx = e.clientX - b.left, sy = e.clientY - b.top, p = xform(session.peek()!.view.peek()).toDoc(sx, sy);
@@ -99,13 +108,14 @@ export function Stage() {
       if (e.button === 1) { pan = { id: e.pointerId, x: e.clientX, y: e.clientY }; el.style.cursor = 'grabbing'; return; }
       const near = e.timeStamp - last.t < 400 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 5;
       last = { t: e.timeStamp, x: e.clientX, y: e.clientY, n: near ? last.n + 1 : 1 };
-      if (canvasPick.peek()) { const t = ev(e); canvasPick.peek()!(t.x, t.y, e); return; }
-      const t = dialogs.peek().length ? getTool('hand') : currentTool();
+      if (canvasPick.peek() && !borrowed.peek()) { const t = ev(e); canvasPick.peek()!(t.x, t.y, e); return; }
+      const t = toolNow();
       if (!t || drag) return;
       if (e.button === 2 && SELECTING.has(t.group)) { if (!modal.peek()) openMenu(selectionMenu(), { x: e.clientX, y: e.clientY }); return; }
       if (t.id === 'move' && e.button === 0 && !modal.peek()) { const p = ev(e, last.n); guide = guideDrag(s, p, p.clicks); if (guide) return; }
-      drag = { id: e.pointerId, tool: t };
-      t.down?.(ev(e, last.n), s);
+      const from = ev(e, last.n);
+      drag = { id: e.pointerId, tool: t, from };
+      t.down?.(from, s);
       setCursor();
     };
     el.onpointermove = e => {
@@ -124,7 +134,8 @@ export function Stage() {
       }
       if (guide) { guide.move(at.x, at.y, e.shiftKey); return; }
       if (pan?.id === e.pointerId) { panBy(s, e.clientX - pan.x, e.clientY - pan.y); pan.x = e.clientX; pan.y = e.clientY; return; }
-      if (canvasPick.peek()) { if (e.buttons & 1) { const t = ev(e); canvasPick.peek()!(t.x, t.y, e); } return; }
+      if (canvasPick.peek() && !drag) { if (e.buttons & 1 && !borrowed.peek()) { const t = ev(e); canvasPick.peek()!(t.x, t.y, e); } return; }
+      if (drag?.id === e.pointerId && drag.tool.id === 'move' && s.previewing && !modal.peek() && !s.quickMask.peek()) { const { from } = drag; overTab(e, () => { cancelDrag(); return { from: s, layers: carriedLayers(s), at: from }; }); }
       if (drag?.id === e.pointerId) { const list = e.getCoalescedEvents?.() ?? []; for (const c of list.length ? list : [e]) drag.tool.move?.(ev(c), s); redrawOverlay(); }
       else if (!drag && !dialogs.peek().length) { const t = currentTool(), p = ev(e); t?.hover?.(p, s); setCursor(); if (t?.id === 'move' && !modal.peek()) { const g = guideDrag(s, p, 0); if (g) el.style.cursor = g.cursor; } redrawOverlay(); }
     };

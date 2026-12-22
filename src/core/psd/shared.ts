@@ -2,7 +2,6 @@ import { initializeCanvas, type Layer as PsdLayer, type PixelData } from 'ag-psd
 import type { Point } from '../geom';
 import { psdColor } from '../color';
 import type { Shape, ShapeStroke } from '../model';
-import type { TileImage } from '../tiles';
 
 // Everything goes through raw pixel buffers: a canvas would premultiply and damage semi-transparent colours.
 initializeCanvas(
@@ -14,10 +13,6 @@ initializeCanvas(
 export const canRasterize = typeof OffscreenCanvas !== 'undefined';
 
 export const ZERO: Point = { x: 0, y: 0 };
-/** How far `b` moved from `a` if it is the same picture, else null. (translate() keeps the tile map.) */
-export const shiftOf = (a: TileImage | null | undefined, b: TileImage): Point | null =>
-  a && a.tiles === b.tiles && a.fill === b.fill ? { x: b.ox - a.ox, y: b.oy - a.oy } : null;
-
 export const hasChannel = (l: PsdLayer, id: number) => !!l.rawData?.channels.some(c => (c.id as number) === id);
 
 /** A PSD's stroke settings as ours. Gradient strokes keep the file's picture; a re-render uses their first colour. */

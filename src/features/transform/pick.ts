@@ -9,21 +9,23 @@ function shown(l: Layer, x: number, y: number): number {
 }
 /** Faint pixels (the rim of a soft shadow) don't count, or they would steal every click. */
 const SOLID = 25;
-/** Topmost visible layer with pixels at a point; locked layers are looked through. `group` returns its outermost group. */
-export function pickLayer(d: Doc, px: number, py: number, group = false): Layer | null {
-  const x = Math.floor(px), y = Math.floor(py);
-  const go = (ls: readonly Layer[]): Layer | null => {
+/** Visible layers with pixels at a point, topmost first. Groups count as their layers. */
+export function layersAt(d: Doc, px: number, py: number, locked = true): Layer[] {
+  const x = Math.floor(px), y = Math.floor(py), out: Layer[] = [];
+  const go = (ls: readonly Layer[]): void => {
     for (let i = ls.length - 1; i >= 0; i--) {
       const l = ls[i];
-      if (l.lockPosition || shown(l, x, y) <= SOLID) continue;
+      if ((l.lockPosition && !locked) || shown(l, x, y) <= SOLID) continue;
       if (l.clip) { let b = i; while (b > 0 && ls[b].clip) b--; if (shown(ls[b], x, y) <= SOLID) continue; }
-      if (l.kind !== 'group') return l;
-      const c = go(l.children);
-      if (c) return c;
+      if (l.kind === 'group') go(l.children); else out.push(l);
     }
-    return null;
   };
-  let hit = go(d.layers);
+  go(d.layers);
+  return out;
+}
+/** Topmost layer at a point; locked layers are looked through. `group` returns its outermost group. */
+export function pickLayer(d: Doc, px: number, py: number, group = false): Layer | null {
+  let hit: Layer | null = layersAt(d, px, py, false)[0] ?? null;
   if (group) for (let p = hit && locate(d, hit.id)!.parent; p; p = locate(d, p.id)!.parent) hit = p;
   return hit;
 }

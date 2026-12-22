@@ -12,6 +12,10 @@ export function currentPaths(d: Doc): readonly BezierPath[] | null {
   const l = activeLayer(d), list = d.path ?? (l?.kind === 'shape' ? l.shape.paths : null);
   return list?.length ? list : null;
 }
+/** The work path that was last turned into a selection. It isn't drawn over that selection, but comes back once nothing is selected. */
+let away: Doc['path'] = null;
+export const workShown = (d: Doc): boolean => !!d.path?.length && !(d.selection && d.path === away);
+export const showWork = (): void => { away = null; };
 const need = (s: Session): readonly BezierPath[] | null => { const p = currentPaths(s.committed.peek()); if (!p) notify('Draw a path first.'); return p; };
 /** Coverage of the area inside the path, or null (with a reason shown) when there is none on the canvas. */
 function area(s: Session, soft = 0): TileImage | null {
@@ -24,6 +28,7 @@ function area(s: Session, soft = 0): TileImage | null {
 export function pathToSelection(s: Session, soft = 0): boolean {
   if (!currentPaths(s.committed.peek())) return false;
   const m = area(s, soft), d = s.committed.peek();
+  if (m) away = d.path;
   if (m) s.commit('Selection from Path', { ...d, selection: combine(d.selection, m, 'new') });
   return true;
 }

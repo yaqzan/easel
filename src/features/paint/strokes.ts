@@ -1,5 +1,5 @@
 import type { ComponentType } from 'preact';
-import { editTarget, type EditTarget } from '../../app/target';
+import type { EditTarget } from '../../app/target';
 import type { Session } from '../../app/session';
 import { bg, fg, notify } from '../../app/state';
 import { redrawOverlay, registerTool, type ToolEvent, type ViewXform } from '../../app/tools';
@@ -13,12 +13,12 @@ import { cachedSource, erase, paint, readRGBA, restore, saturate, tone, veil } f
 import { WetStroke } from '../../core/paint/wet';
 import { TILE, TileImage, type Pixels } from '../../core/tiles';
 import { altDown, brushOutline, capsLock, crosshair, pointer, target as targetMark, track } from './cursor';
-import { editable, historyImage, sampler } from './sample';
+import { editable, historyImage, paintTarget, sampler } from './sample';
 import { brushes, digitOf, digitPercent, setBrush, stepSize, tipOf, type BrushSettings, type BrushToolId } from './settings';
 
 /** Everything that paints with a brush tip: one interaction, different engines. */
 interface Engine { dab(d: Dab): void; frame(): TileImage; /** Final image; null = nothing changed; a sentence = why it couldn't be done. */ finish(): TileImage | null | string }
-interface Start { s: Session; doc: Doc; t: EditTarget; b: BrushSettings; id: BrushToolId; clip: Rect; at: Point }
+interface Start { s: Session; doc: Doc; t: EditTarget; b: BrushSettings; id: BrushToolId; clip: Rect; at: Point; alt: boolean }
 interface Def { id: BrushToolId; name: string; icon: string; group: string; label: string; begin(c: Start): Engine | string; /** Alt+click sets the point to copy from. */ source?: true; /** One dab per step: for tools where dabs pile up on each other. */ loose?: true }
 
 interface Active { s: Session; t: EditTarget; doc: Doc; engine: Engine; path: StrokePath; def: Def; last: ToolEvent; /** Shift: the axis movement is held to. */ lock: { x: number; y: number; axis: 'x' | 'y' | null } | null; timer: number; queued: boolean }
@@ -44,7 +44,8 @@ function live(c: Start, shade: Shader, finish?: (l: LiveStroke) => TileImage | n
 }
 const opts = (c: Start) => ({ mode: c.b.mode, opacity: c.b.opacity / 100, lockAlpha: c.t.lockAlpha });
 const wet = (kind: 'blur' | 'sharpen' | 'smudge') => (c: Start) => new WetStroke(c.t.image, c.clip, c.t.selection, tipOf(c.id, c.b), { kind, strength: c.b.opacity / 100, lockAlpha: c.t.lockAlpha, finger: c.b.finger && kind === 'smudge' ? fg.peek() : undefined });
-const toning = (sign: number) => (c: Start) => live(c, tone(c.b.range, sign * c.b.opacity / 100));
+/** Alt swaps Dodge and Burn for one stroke. */
+const toning = (sign: number) => (c: Start) => live(c, tone(c.b.range, (c.alt ? -sign : sign) * c.b.opacity / 100));
 
 /** Replace the stroked area with texture from offset `o` away (or the best match nearby), blended into its surroundings. */
 function heal(c: Start, l: LiveStroke, read: (r: Rect) => Pixels, o?: Point): TileImage | null | string {
@@ -117,9 +118,9 @@ export const strokeTools: Record<BrushToolId, Omit<Def, 'id' | 'icon'>> = {
 
 // ---- interaction -----------------------------------------------------------------------------------
 function start(def: Def, e: ToolEvent, s: Session) {
-  const doc = s.committed.peek(), t = editTarget(s, doc);
+  const doc = s.committed.peek(), t = paintTarget(s, doc);
   if (typeof t === 'string') { notify(t); return; }
-  const b = brushes[def.id].peek(), at = { x: e.x, y: e.y }, engine = def.begin({ s, doc, t, b, id: def.id, clip: editable(doc, t.image), at });
+  const b = brushes[def.id].peek(), at = { x: e.x, y: e.y }, engine = def.begin({ s, doc, t, b, id: def.id, clip: editable(doc, t.image), at, alt: e.alt });
   if (typeof engine === 'string') { notify(engine); return; }
   const tip = tipOf(def.id, b);
   // Dabs that reread the canvas cost the same however close they sit, so big ones go further apart.
@@ -216,7 +217,7 @@ export function registerStrokeTools(icons: Record<BrushToolId, string>, options:
     brushes[id].subscribe(redrawOverlay);
     registerTool({
       id, name: def.name, icon: def.icon, group: def.group, Options: options(id),
-      cursor: s => (typeof editTarget(s) === 'string' ? 'not-allowed' : 'none'),
+      cursor: s => (typeof paintTarget(s) === 'string' ? 'not-allowed' : 'none'),
       down(e, s) {
         track(e);
         if (active) return;
@@ -234,7 +235,7 @@ export function registerStrokeTools(icons: Record<BrushToolId, string>, options:
       key: e => key(def, e),
       overlay(g, v, s) {
         const p = pointer.at;
-        if (!resizing && typeof editTarget(s) === 'string') return;
+        if (!resizing && typeof paintTarget(s) === 'string') return;
         if (p && def.source && altDown.peek() && !active && !resizing) { if (capsLock.peek()) crosshair(g, p.sx, p.sy); else targetMark(g, p.sx, p.sy); return; }
         brushCursor(g, v, id);
         if (active && shownOffset) { const q = v.toScreen(active.last.x + shownOffset.x, active.last.y + shownOffset.y); crosshair(g, q.x, q.y); }

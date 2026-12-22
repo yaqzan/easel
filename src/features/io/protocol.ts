@@ -1,3 +1,4 @@
+import type { Rect } from '../../core/geom';
 import type { Doc, Layer, RGB } from '../../core/model';
 import { TileImage } from '../../core/tiles';
 
@@ -15,6 +16,8 @@ export interface Jobs {
   savePsd(a: { doc: Doc; psb: boolean; name: string }): { bytes: ArrayBuffer; thumb: Blob };
   /** Flatten a document and keep the result for encode(). */
   flatten(a: { doc: Doc }): void;
+  /** Part of a document as it looks, for the clipboard. */
+  merged(a: { doc: Doc; rect: Rect }): { image: TileImage };
   encode(a: EncodeOptions): Encoded;
   release(a: object): void;
   canEncode(a: { format: Format }): boolean;

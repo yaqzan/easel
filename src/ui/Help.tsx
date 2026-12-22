@@ -9,7 +9,7 @@ import { Btn, Dialog } from './kit';
 const EXTRA: readonly (readonly [string, string])[] = [
   ['Next tool in the group', 'Shift+tool letter'], ['Hand tool while held', 'Space'], ['Zoom tool while held', 'Ctrl+Space'], ['Move tool while held', 'Ctrl'], ['Eyedropper while held (painting tools)', 'Alt'],
   ['Brush smaller / larger', '[  ]'], ['Brush softer / harder', 'Shift+[  Shift+]'], ['Tool or layer opacity 10% to 100%', '1 ... 9, 0'], ['Layer fill opacity', 'Shift+1 ... 0'],
-  ['Next / previous blend mode', 'Shift+=  Shift+-'], ['Zoom at the pointer', 'Alt+wheel'], ['Scroll sideways', 'Ctrl+wheel'], ['Pan', 'Middle button drag'], ['Commit / cancel', 'Enter  Esc'],
+  ['Next / previous blend mode', 'Shift+=  Shift+-'], ['Blend mode of the layer or brush (N Normal, M Multiply, S Screen, O Overlay...)', 'Alt+Shift+letter'], ['Zoom at the pointer', 'Alt+wheel'], ['Scroll sideways', 'Ctrl+wheel'], ['Pan', 'Middle button drag'], ['Commit / cancel', 'Enter  Esc'],
 ];
 type Line = readonly [string, string];
 const commandLines = (items: readonly MenuItem[]): Line[] => items.flatMap(i => (i === null ? [] : typeof i === 'string' ? line(i) : commandLines(i[1])));

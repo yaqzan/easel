@@ -3,7 +3,7 @@ import { implement } from '../../app/commands';
 import { openDialog, type DialogProps } from '../../app/dialogs';
 import type { Session } from '../../app/session';
 import { bg, fg, notify, persisted, withBusy } from '../../app/state';
-import { editTarget, type EditTarget } from '../../app/target';
+import type { EditTarget } from '../../app/target';
 import { shadeRegion } from '../../core/brush';
 import { lum } from '../../core/color';
 import { clamp, inflate, intersect } from '../../core/geom';
@@ -15,7 +15,7 @@ import { TileImage } from '../../core/tiles';
 import { renderFill, renderShape, renderText } from '../../core/vector';
 import { Check, Dialog, Group, Num, Row, Sel, Swatch } from '../../ui/kit';
 import { MODE_OPTIONS } from './BrushUI';
-import { editable, historyImage } from './sample';
+import { editable, historyImage, paintTarget } from './sample';
 
 /** Edit > Fill, the fill hotkeys and Edit > Stroke. */
 
@@ -25,7 +25,7 @@ function fillTarget(s: Session, d: Doc): EditTarget | string {
   if (!s.quickMask.peek() && !s.editMask.peek() && d.active.length === 1 && l?.lockPixels) return `"${l.name}" is locked.`;
   if (!s.quickMask.peek() && d.active.length === 1 && l?.mask && (l.kind === 'group' || l.kind === 'adjustment'))
     return { kind: 'mask', layerId: l.id, image: l.mask.image, lockAlpha: false, selection: d.selection, put: (x, image) => updateLayer(x, l.id, o => ({ ...o, mask: o.mask && { ...o.mask, image } })) };
-  return editTarget(s, d);
+  return paintTarget(s, d);
 }
 /** Fill, shape and text layers change their own colour and stay editable. */
 function recolor(d: Doc, color: RGB): Doc | null {
@@ -67,7 +67,7 @@ function fillHistory(s: Session, o: Look) {
 
 /** Rebuild the selected area from what surrounds it. */
 function fillAware(s: Session, o: Look) {
-  const d = s.committed.peek(), t = editTarget(s, d);
+  const d = s.committed.peek(), t = paintTarget(s, d);
   if (typeof t === 'string') { notify(t); return; }
   const b = t.selection?.bounds();
   if (!b || t.kind !== 'pixels') { notify(t.kind === 'pixels' ? 'Select the area to fill first.' : 'Content-Aware works on pixels, not on masks.'); return; }
@@ -131,7 +131,7 @@ function StrokeDialog({ close }: DialogProps<StrokeChoice>) {
   );
 }
 function strokeEdge(s: Session, o: StrokeChoice) {
-  const d = s.committed.peek(), t = editTarget(s, d);
+  const d = s.committed.peek(), t = paintTarget(s, d);
   if (typeof t === 'string') { notify(t); return; }
   // Without a selection, the outline of the layer's own pixels.
   const from = t.selection ?? t.image, b = from.bounds();
@@ -143,7 +143,7 @@ function strokeEdge(s: Session, o: StrokeChoice) {
   s.commit('Stroke', t.put(d, shadeRegion(t.image, editable(d, t.image), null, band, paint(o.color, { mode: o.mode, opacity: o.opacity / 100, lockAlpha: t.lockAlpha || (o.keep && t.image.ch === 4) }))));
 }
 async function strokeCommand(s: Session) {
-  const d = s.committed.peek(), t = editTarget(s, d);
+  const d = s.committed.peek(), t = paintTarget(s, d);
   if (typeof t === 'string') { notify(t); return; }
   if (!t.selection && t.kind !== 'pixels') { notify('Make a selection first, then stroke its edge.'); return; }
   const o = await openDialog(StrokeDialog);

@@ -2,8 +2,9 @@ import { persisted, notify, removeSession } from '../../app/state';
 import { openDialog, type DialogProps } from '../../app/dialogs';
 import type { Session } from '../../app/session';
 import { docRect, type Doc } from '../../core/model';
+import { lossesIn } from '../../core/psd/losses';
 import { Btn, Dialog, Slider } from '../../ui/kit';
-import { ask, job, lean } from './client';
+import { ask, free, job, lean } from './client';
 import { baseOf, canWrite, download, extOf, infoOf, isPsdName, pickSave, writeTo } from './files';
 import { keepJpegMetadata } from './metadata';
 import type { Format } from './protocol';
@@ -24,14 +25,16 @@ function plain(d: Doc, format: Format): boolean {
 
 /** Returns false when the user cancelled or nothing could be written. */
 export async function save(s: Session): Promise<boolean> {
+  if (!free('nothing was saved')) return false;
   const h = s.file, d = s.committed.peek();
   if (!h) return saveAs(s);
   if (!s.dirty.peek()) { notify('No changes to save.'); return true; }
   const format = FLAT[extOf(h.name)];
   if (!isPsdName(h.name) && !(format && plain(d, format))) return saveAs(s);
-  const about = infoOf(s);
-  if (about.lost.length) {
-    const a = await openDialog<'over' | 'as'>(p => <LostDialog {...p} name={h.name} lost={about.lost} />);
+  // Losses the last save already had were agreed to then.
+  const about = infoOf(s), before = s.saved.peek(), old = before && lossesIn(before), lost = [...about.lost, ...[...lossesIn(d)].filter(([k]) => !old?.has(k)).map(([, text]) => text)];
+  if (lost.length) {
+    const a = await openDialog<'over' | 'as'>(p => <LostDialog {...p} name={h.name} lost={lost} />);
     if (!a) return false;
     if (a === 'as') return saveAs(s);
   }
@@ -47,6 +50,7 @@ export async function save(s: Session): Promise<boolean> {
 }
 
 export async function saveAs(s: Session): Promise<boolean> {
+  if (!free('nothing was saved')) return false;
   const d = s.committed.peek(), big = Math.max(d.width, d.height) > 30000, ext = big ? 'psb' : 'psd', name = `${baseOf(s.name.peek())}.${ext}`;
   const h = await pickSave(name, big ? 'Large PSD document' : 'PSD document', 'image/vnd.adobe.photoshop', big ? ['psb'] : ['psd', 'psb']);
   if (!h) return false;

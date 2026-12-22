@@ -38,6 +38,7 @@ export const TABLE = {
   // --- transform
   'edit.freeTransform': c('Free Transform', 'Ctrl+T'),
   'edit.transformAgain': c('Transform Again', 'Ctrl+Shift+T'),
+  'edit.transformCopy': c('Free Transform a Copy', 'Ctrl+Alt+T'), 'edit.transformAgainCopy': c('Transform Again on a Copy', 'Ctrl+Alt+Shift+T'),
   'edit.scale': c('Scale'), 'edit.rotate': c('Rotate'), 'edit.skew': c('Skew'), 'edit.distort': c('Distort'), 'edit.perspective': c('Perspective'),
   'edit.rotate180': c('Rotate 180\u00b0'), 'edit.rotateCW': c('Rotate 90\u00b0 Clockwise'), 'edit.rotateCCW': c('Rotate 90\u00b0 Counter Clockwise'),
   'edit.flipH': c('Flip Horizontal'), 'edit.flipV': c('Flip Vertical'),
@@ -72,9 +73,10 @@ export const TABLE = {
   'layer.addMask': c('Reveal All'), 'layer.addMaskHide': c('Hide All'), 'layer.maskFromSelection': c('Reveal Selection'), 'layer.maskHideSelection': c('Hide Selection'),
   'layer.toggleMask': c('Enable/Disable Mask'), 'layer.applyMask': c('Apply Mask'), 'layer.deleteMask': c('Delete Mask'), 'layer.linkMask': c('Link/Unlink Mask'),
   'layer.mergeDown': c('Merge Down / Merge Layers', 'Ctrl+E'), 'layer.mergeVisible': c('Merge Visible', 'Ctrl+Shift+E'), 'layer.stampVisible': c('Stamp Visible', 'Ctrl+Alt+Shift+E'), 'layer.flatten': c('Flatten Image'),
-  'layer.rasterize': c('Rasterize Layer'), 'layer.hide': c('Show/Hide Layers', 'Ctrl+,'), 'layer.lock': c('Lock/Unlock Layers', 'Ctrl+/'),
+  'layer.rasterize': c('Rasterize Layer'), 'layer.hide': c('Show/Hide Layers', 'Ctrl+,'), 'layer.lock': c('Lock/Unlock Layers', 'Ctrl+/'), 'layer.lockAlpha': c('Lock Transparent Pixels', '/'), 'layer.maskOverlay': c('Show Mask as Red Overlay', '\\'),
   'layer.front': c('Bring to Front', 'Ctrl+Shift+]'), 'layer.forward': c('Bring Forward', 'Ctrl+]'), 'layer.backward': c('Send Backward', 'Ctrl+['), 'layer.back': c('Send to Back', 'Ctrl+Shift+['),
   'layer.selectAbove': c('Select Layer Above', 'Alt+]'), 'layer.selectBelow': c('Select Layer Below', 'Alt+['), 'layer.selectAll': c('All Layers', 'Ctrl+Alt+A'),
+  'layer.selectTop': c('Select Top Layer', 'Alt+.'), 'layer.selectBottom': c('Select Bottom Layer', 'Alt+,'), 'layer.extendAbove': c('Add Layer Above to Selection', 'Alt+Shift+]'), 'layer.extendBelow': c('Add Layer Below to Selection', 'Alt+Shift+['),
   'layer.fromBackground': c('Layer from Background'),
   // --- effects
   'layer.style': c('Blending Options / Layer Style...'), 'layer.dropShadow': c('Drop Shadow...'), 'layer.innerShadow': c('Inner Shadow...'), 'layer.outerGlow': c('Outer Glow...'), 'layer.innerGlow': c('Inner Glow...'),
@@ -94,7 +96,7 @@ export const TABLE = {
   'filter.emboss': c('Emboss...'), 'filter.findEdges': c('Find Edges'), 'filter.oil': c('Oil Paint...'),
   // --- view (shell)
   'view.zoomIn': { ...c('Zoom In', 'Ctrl+=', 'Ctrl+Shift+='), duringModal: true }, 'view.zoomOut': { ...c('Zoom Out', 'Ctrl+-'), duringModal: true },
-  'view.fit': { ...c('Fit on Screen', 'Ctrl+0'), duringModal: true }, 'view.actual': { ...c('100%', 'Ctrl+1'), duringModal: true }, 'view.resetRotation': { ...c('Reset Rotation'), duringModal: true },
+  'view.fit': { ...c('Fit on Screen', 'Ctrl+0'), duringModal: true }, 'view.actual': { ...c('100%', 'Ctrl+1', 'Ctrl+Alt+0'), duringModal: true }, 'view.resetRotation': { ...c('Reset Rotation'), duringModal: true },
   'view.rulers': { ...c('Rulers', 'Ctrl+R'), duringModal: true }, 'view.grid': { ...c('Grid', "Ctrl+'"), duringModal: true }, 'view.guides': { ...c('Guides', 'Ctrl+;'), duringModal: true },
   'view.extras': { ...c('Extras', 'Ctrl+H'), duringModal: true }, 'view.snap': { ...c('Snap', 'Ctrl+Shift+;'), duringModal: true }, 'view.clearGuides': c('Clear Guides'), 'view.newGuide': c('New Guide...'),
   'view.screenMode': { ...c('Screen Mode', 'F'), needsDoc: false }, 'view.fullscreen': { ...c('Full Screen (all hotkeys)', 'F11'), needsDoc: false },
@@ -108,7 +110,7 @@ export type CommandId = keyof Raw;
 
 /** Extra keys that always work, for chords a browser tab won't hand over. Shown in menus while in a tab. */
 export const fallbackKeys: Partial<Record<CommandId, string[]>> = {
-  'file.new': ['Alt+N'], 'file.close': ['Alt+W'], 'edit.freeTransform': ['Alt+T'], 'edit.transformAgain': ['Alt+Shift+T'], 'layer.new': ['Alt+Shift+N'], 'window.nextDoc': ['Ctrl+`'],
+  'file.new': ['Alt+N'], 'file.close': ['Alt+W'], 'edit.freeTransform': ['Alt+T'], 'edit.transformAgain': ['Alt+R'], 'layer.new': ['Alt+L'], 'window.nextDoc': ['Ctrl+`'],
 };
 
 /** Menu bar. null = separator; [label, items] = submenu. */

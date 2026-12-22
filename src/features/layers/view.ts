@@ -1,8 +1,10 @@
 import type { CommandId } from '../../app/commandTable';
 import { implement } from '../../app/commands';
 import { openDialog } from '../../app/dialogs';
+import { computed, effect } from '@preact/signals';
 import { bg, fg, notice, notify, screenMode, session, sessions, showExtras, showGrid, showGuides, showPanels, showRulers, snapping } from '../../app/state';
 import { fit, zoomAt, zoomStep } from '../../app/view';
+import { activeLayer, type RGB } from '../../core/model';
 import { panelOpen, togglePanel, type PanelId } from '../../ui/panels';
 import { switchTo } from '../../ui/documents';
 import { AboutDialog, InstallDialog, KeysDialog } from '../../ui/Help';
@@ -40,10 +42,24 @@ const panel = (cmd: CommandId, id: PanelId) => implement(cmd, { run: () => toggl
 panel('window.color', 'color'); panel('window.layers', 'layers'); panel('window.properties', 'properties'); panel('window.history', 'history'); panel('window.navigator', 'navigator');
 
 implement('color.swap', () => { const a = fg.peek(); fg.value = bg.peek(); bg.value = a; });
-/** Black on white; while a mask is being edited it is the other way round, so X toggles hide and reveal. */
+const BLACK: RGB = { r: 0, g: 0, b: 0 }, WHITE: RGB = { r: 255, g: 255, b: 255 };
+/** What painting changes besides pixels, if anything. Adjustment and fill layers only have their mask. */
+const maskTarget = computed(() => {
+  const s = session.value, l = s && activeLayer(s.doc.value);
+  return s?.quickMask.value ? 'quick' : l?.mask && (s!.editMask.value || l.kind === 'adjustment' || l.kind === 'fill') ? 'layer' : null;
+});
+/** The colours the picture had before D made them black and white for a mask. They come back with the picture, unless others were picked since. */
+let kept: [RGB, RGB] | null = null;
+effect(() => {
+  if (maskTarget.value || !kept) return;
+  if ([fg, bg].every(c => c.peek() === BLACK || c.peek() === WHITE)) [fg.value, bg.value] = kept;
+  kept = null;
+});
+/** Black on white; on a layer mask it is the other way round, so X toggles hide and reveal. */
 implement('color.reset', () => {
-  const k = { r: 0, g: 0, b: 0 }, w = { r: 255, g: 255, b: 255 }, mask = !!session.peek()?.editMask.peek();
-  fg.value = mask ? w : k; bg.value = mask ? k : w;
+  const on = maskTarget.peek();
+  if (on) kept ??= [fg.peek(), bg.peek()];
+  fg.value = on === 'layer' ? WHITE : BLACK; bg.value = on === 'layer' ? BLACK : WHITE;
 });
 
 implement('help.keys', async () => { await openDialog(KeysDialog); });

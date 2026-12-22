@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import type { ComponentType } from 'preact';
 import type { Session } from './session';
-import { session } from './state';
+import { notify, session } from './state';
 
 /** A pointer sample in document space. x,y are fractional pixels; sx,sy are CSS px inside the stage. */
 export interface ToolEvent { x: number; y: number; sx: number; sy: number; pressure: number; shift: boolean; alt: boolean; ctrl: boolean; button: number; clicks: number; raw: PointerEvent }
@@ -72,8 +72,16 @@ export function selectTool(id: string): void {
  * Something modal owns the canvas (free transform, crop box, text caret). While set, commands are
  * blocked unless `autoCommit`, in which case they commit first. Enter/Esc go to commit/cancel.
  */
-export interface Modal { name: string; commit(): void; cancel(): void; undo?(): void; autoCommit?: boolean; /** Replaces the options bar. */ Options?: ComponentType }
+export interface Modal { name: string; /** May take a while; the edit is in the document once it resolves. */ commit(): void | Promise<void>; cancel(): void; undo?(): void; autoCommit?: boolean; /** Replaces the options bar. */ Options?: ComponentType }
 export const modal = signal<Modal | null>(null);
+/** Ask before anything that can't happen during a modal: finishes one that auto-commits, otherwise says what has to be finished first. */
+export function ready(): boolean {
+  const m = modal.peek();
+  if (!m) return true;
+  if (m.autoCommit) { void m.commit(); return modal.peek() !== m; }
+  notify(`Finish or cancel ${m.name} first (Enter or Esc).`);
+  return false;
+}
 
 /** Bump to redraw the overlay canvas. */
 export const overlayTick = signal(0);

@@ -39,7 +39,7 @@ export function Row({ l, depth, on, main, target, solo, hidden, base, renaming, 
           <span class={`thumb mask${target === 'mask' ? ' target' : ''}${solo ? ' solo' : ''}${l.mask.enabled ? '' : ' off'}`} data-part="mask" title="Layer mask"><Thumb image={l.mask.image} w={w} h={h} whole /></span>
         </>}
         {l.vectorMask && <span class={`thumb mask vector${l.vectorMask.enabled ? '' : ' off'}`} data-part="vmask" title="Vector mask"><Thumb image={l.vectorMask.image} w={w} h={h} whole /></span>}
-        {renaming ? <NameField value={l.name} onDone={onRename} /> : <span class={`name${base ? ' base' : ''}${background ? ' bg' : ''}`} data-part="name" title={l.name}>{l.name}</span>}
+        {renaming ? <NameField value={l.name} onDone={onRename} /> : <span class={`name${base ? ' base' : ''}${background ? ' bg' : ''}`} title={l.name}><span data-part="name">{l.name}</span></span>}
         {fx.length > 0 && <span class={`fx${l.effects?.disabled ? ' off' : ''}`} data-part="fx">fx</span>}
         {fx.length > 0 && <span class={`fxfold${open ? ' open' : ''}`} data-part="fxfold"><Icon svg={chevron} size={12} /></span>}
         {any && <span class={`lock${full ? '' : ' part'}`} data-part="lock" title={full ? 'Locked' : 'Partly locked'}><Icon svg={lock} size={12} /></span>}

@@ -5,11 +5,12 @@ import { addSession, bg, notify, session, sessions } from '../../app/state';
 import { editTarget } from '../../app/target';
 import { fit, stageSize, xform } from '../../app/view';
 import { lum } from '../../core/color';
-import { compositeDoc, compositeLayers } from '../../core/composite';
+import { compositeLayers } from '../../core/composite';
 import { intersect, isEmpty, rectOfPoints, type Rect } from '../../core/geom';
 import { activeLayer, activeLayers, docRect, hasPixels, insertAbove, newDoc, nextName, rasterLayer, type Doc } from '../../core/model';
 import { writeThrough } from '../../core/pixels';
 import { TILE, TileImage, type Pixels } from '../../core/tiles';
+import { ask, fixImage, job, lean } from '../io/client';
 import { greyToRGBA } from './sample';
 
 /** The last thing copied here, exact pixels at their document position. */
@@ -69,9 +70,14 @@ export function copy(s: Session): boolean {
   const r = areaOf(d);
   return setClip(cut(TileImage.from(4, r, compositeLayers(activeLayers(d), r)), r, sel), 'copy');
 }
-export function copyMerged(s: Session): void {
-  const d = s.committed.peek(), sel = s.quickMask.peek() ? null : d.selection, r = sel?.bounds() ?? docRect(d);
-  setClip(cut(TileImage.from(4, r, compositeDoc(d, r)), r, sel), 'copy');
+/** Runs beside the page, since flattening a big document takes seconds. Paste waits for it. */
+let merging: Promise<void> | null = null;
+export function copyMerged(s: Session): Promise<void> {
+  const d = s.committed.peek(), sel = s.quickMask.peek() ? null : d.selection, rect = sel?.bounds() ?? docRect(d);
+  return (merging = (async () => {
+    const r = await job('Copying', () => ask('merged', { doc: lean(d), rect }));
+    if (r) setClip(cut(fixImage(r).image, rect, sel), 'copy');
+  })());
 }
 
 // ---- clear -------------------------------------------------------------------------------------
@@ -143,6 +149,18 @@ async function newest(from: typeof handed): Promise<{ image: TileImage; rect: Re
   return { image: TileImage.from(4, rect, p.data), rect, placed: false };
 }
 
+/** Size of the picture Paste would bring in. Unless `mayAsk`, never makes the browser put up its permission question. */
+export async function clipboardSize(mayAsk: boolean): Promise<{ w: number; h: number } | null> {
+  const mine = clip && { w: clip.rect.w, h: clip.rect.h };
+  if (clip && !clip.away) return mine;
+  try {
+    if (!mayAsk && (await navigator.permissions.query({ name: 'clipboard-read' as PermissionName })).state !== 'granted') return mine;
+    const blob = await readSystem();
+    if (blob) { const b = await createImageBitmap(blob), size = { w: b.width, h: b.height }; b.close(); return size; }
+  } catch { /* not allowed, or nothing usable there */ }
+  return mine;
+}
+
 /** Middle of the selection, else of the part of the canvas on screen. */
 function target(s: Session): { x: number; y: number } {
   const d = s.committed.peek(), b = s.quickMask.peek() ? null : d.selection?.bounds();
@@ -153,6 +171,7 @@ function target(s: Session): { x: number; y: number } {
 }
 export async function paste(s: Session | null, inPlace: boolean): Promise<void> {
   const from = handed; handed = null;
+  await merging?.catch(() => {});
   const c = await newest(from);
   if (!c) { notify('There is no image on the clipboard.'); return; }
   const { image, rect } = c;

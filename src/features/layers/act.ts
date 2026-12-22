@@ -1,6 +1,5 @@
 import { signal } from '@preact/signals';
 import { notify, session } from '../../app/state';
-import { modal } from '../../app/tools';
 import type { Session } from '../../app/session';
 import { activeLayers, findLayer, updateLayer, walk, type BlendMode, type Doc, type Layer } from '../../core/model';
 import { idsIn, isBackground, unlockBackground } from './ops';
@@ -10,14 +9,6 @@ import { idsIn, isBackground, unlockBackground } from './ops';
 /** Row whose name is being edited. */
 export const renaming = signal<number | null>(null);
 
-/** Panels bypass the command runner, so they ask here first: finishes an auto-committing modal, refuses during a transform. */
-export function ready(): boolean {
-  const m = modal.peek();
-  if (!m) return true;
-  if (m.autoCommit) { m.commit(); return true; }
-  notify(`Finish or cancel ${m.name} first (Enter or Esc).`);
-  return false;
-}
 /** Change every selected layer (nested ones included when `deep`). */
 export function patchActive(d: Doc, fn: (l: Layer) => Layer): Doc {
   for (const l of activeLayers(d)) d = updateLayer(d, l.id, fn);
@@ -68,27 +59,29 @@ export function solo(s: Session, id: number): void {
 
 type Dial = 'opacity' | 'fill';
 /** Opacity or fill of the selected layers, live (preview) or as one undo step. */
-export function setDial(s: Session, key: Dial, v: number, live = false): void {
+export function setDial(s: Session, key: Dial, v: number, live = false, coalesce?: string): void {
   const d = s.committed.peek();
   if (!activeLayers(d).length || activeLayers(d).every(l => isBackground(d, l))) { if (!live) notify('The Background layer is always fully opaque. Double-click it to turn it into a normal layer.'); return; }
   const next = patchActive(d, l => (isBackground(d, l) || l[key] === v ? l : { ...l, [key]: v }));
-  if (live) s.preview(next); else if (next.layers === d.layers) s.preview(null); else s.commit(key === 'opacity' ? 'Opacity Change' : 'Fill Opacity Change', next, key + d.active.join());
+  if (live) s.preview(next); else if (next.layers === d.layers) s.preview(null); else s.commit(key === 'opacity' ? 'Opacity Change' : 'Fill Opacity Change', next, coalesce);
 }
 export function setBlend(s: Session, blend: BlendMode | null, live = false): void {
   const d = s.committed.peek();
   if (blend == null) { s.preview(null); return; }
   const next = patchActive(d, l => (isBackground(d, l) || l.blend === blend || (blend === 'pass through' && l.kind !== 'group') ? l : { ...l, blend }));
-  if (live) s.preview(next); else if (next.layers === d.layers) s.preview(null); else s.commit('Blending Change', next, 'blend' + d.active.join());
+  if (live) s.preview(next); else if (next.layers === d.layers) s.preview(null); else s.commit('Blending Change', next);
 }
 
-let digit = { at: 0, d: 0 };
+let digit = { at: 0, d: 0, n: 0 };
 /** 5 = 50%, 0 = 100%, two digits typed quickly = exact. Shift sets fill. */
 export function dialDigit(n: number, fill: boolean): boolean {
   const s = session.peek();
   if (!s || !activeLayers(s.committed.peek()).length) return false;
   const now = performance.now(), pair = now - digit.at < 600;
-  setDial(s, fill ? 'fill' : 'opacity', (pair ? digit.d * 10 + n : n === 0 ? 100 : n * 10) / 100);
-  digit = { at: pair ? 0 : now, d: n };
+  // Both digits of a pair are one undo step.
+  const step = pair ? digit.n : digit.n + 1;
+  setDial(s, fill ? 'fill' : 'opacity', (pair ? digit.d * 10 + n : n === 0 ? 100 : n * 10) / 100, false, `${step}`);
+  digit = { at: pair ? 0 : now, d: n, n: step };
   return true;
 }
 
@@ -101,6 +94,8 @@ export const BLENDS: readonly (readonly [BlendMode, string] | null)[] = [
   ['difference', 'Difference'], ['exclusion', 'Exclusion'], ['subtract', 'Subtract'], ['divide', 'Divide'], null,
   ['hue', 'Hue'], ['saturation', 'Saturation'], ['color', 'Color'], ['luminosity', 'Luminosity'],
 ];
+/** Shift+Alt+letter picks a blend mode. */
+export const BLEND_KEYS: Readonly<Record<string, BlendMode>> = { N: 'normal', I: 'dissolve', K: 'darken', M: 'multiply', B: 'color burn', A: 'linear burn', G: 'lighten', S: 'screen', D: 'color dodge', W: 'linear dodge', O: 'overlay', F: 'soft light', H: 'hard light', V: 'vivid light', J: 'linear light', Z: 'pin light', L: 'hard mix', E: 'difference', X: 'exclusion', U: 'hue', T: 'saturation', C: 'color', Y: 'luminosity' };
 /** Shift+= and Shift+- walk through the blend modes. */
 export function cycleBlend(dir: 1 | -1): void {
   const s = session.peek(), d = s?.committed.peek(), l = d && activeLayers(d).at(-1);

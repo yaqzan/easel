@@ -9,7 +9,7 @@ import { insertKnot, knot } from '../../core/vector';
 import { PenBar } from './PathBar';
 import { drawAnchors, strokeOutline } from './pathDraw';
 import { direct, GRAB, holders, knotAt, moveHandle, pathsOf, putPaths, segmentAt, setKnot, setPath, type Holder, type Ref } from './pathEdit';
-import { pathToSelection } from './pathOps';
+import { pathToSelection, workShown } from './pathOps';
 import { addShape, shapeDefaults, viewScale } from './shape';
 import { snap45 } from './shapeTools';
 
@@ -77,7 +77,11 @@ function down(e: ToolEvent, s: Session): void {
   if (shapeDefaults.peek().penMode === 'shape') {
     d = addShape(d, 'Shape', [first]);
     at = { s, h: d.active[0], path: 0 };
-  } else { at = { s, h: 'work', path: d.path?.length ?? 0 }; d = { ...d, path: [...(d.path ?? []), first] }; }
+  } else {
+    // A path that became a selection is done with: the next one starts over.
+    const path = [...(workShown(d) ? d.path! : []), first];
+    at = { s, h: 'work', path: path.length - 1 }; d = { ...d, path };
+  }
   start(d, { h: at.h, path: at.path, k: 0 }, at.h === 'work' ? 'New Work Path' : 'New Shape Layer');
 }
 function move(e: ToolEvent, s: Session): void {

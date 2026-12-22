@@ -109,23 +109,28 @@ export function beginText(s: Session, layer: TextLayer, isNew: boolean): void {
 export function newTextLayer(s: Session, text: LayerTextData): void {
   beginText(s, { ...layerBase(''), kind: 'text', image: TileImage.empty(4), text }, true);
 }
-/** Finish; `keep` false throws the changes away. */
-function finish(keep: boolean): void {
+/** Finish, keeping what was typed. */
+export function commitText(): void {
   const e = editing.peek();
   if (!e) return;
   cancelAnimationFrame(frame); frame = 0; clearInterval(blink);
   editing.value = null;
   if (modal.peek() === textModal) modal.value = null;
   area?.remove(); area = null;
-  const now = e.s.committed.peek(), changed = keep && e.text !== e.before && (e.isNew ? !!e.text.text.trim() : JSON.stringify(e.text) !== JSON.stringify(e.before));
+  const now = e.s.committed.peek(), changed = e.text !== e.before && (e.isNew ? !!e.text.text.trim() : JSON.stringify(e.text) !== JSON.stringify(e.before));
   let next = changed ? docWith(e, now) : null;
   // Someone clicked another layer meanwhile: that choice stands.
   if (next && now.active !== e.base.active) next = { ...next, active: now.active };
   if (next) { if (e.isNew) e.s.editMask.value = false; e.s.commit(e.isNew ? 'Type Tool' : 'Edit Type Layer', next); } else e.s.preview(null);
   redrawOverlay();
 }
-export const commitText = () => finish(true);
-const textModal: Modal = { name: 'Type', commit: commitText, cancel: () => finish(false), undo: () => timeTravel(undo, redo), autoCommit: true };
+/** Drop the changes by undoing them, so that redo can bring them back. */
+function discard(): void {
+  const s = editing.peek()?.s, was = s?.committed.peek();
+  commitText();
+  if (s && s.committed.peek() !== was) s.undo();
+}
+const textModal: Modal = { name: 'Type', commit: commitText, cancel: discard, undo: () => timeTravel(undo, redo), autoCommit: true };
 // Another document came up, or this one changed underneath: keep what was typed and step out.
 effect(() => {
   const e = editing.value;
@@ -187,8 +192,7 @@ function keys(k: KeyboardEvent): void {
   k.stopPropagation();
   if (k.isComposing) return;
   const ch = chord(k), done = () => k.preventDefault(), [a, b] = rangeOf(e), size = commonStyle(e.text, a, b);
-  if (ch === 'Esc') { done(); finish(false); return; }
-  if (ch === 'Ctrl+Enter' || k.code === 'NumpadEnter') { done(); commitText(); return; }
+  if (ch === 'Esc' || ch === 'Ctrl+Enter' || k.code === 'NumpadEnter') { done(); commitText(); return; }
   if (ch === 'Ctrl+Z') { done(); timeTravel(undo, redo); return; }
   if (ch === 'Ctrl+Shift+Z' || ch === 'Ctrl+Y') { done(); timeTravel(redo, undo); return; }
   if (k.key === 'Tab') { done(); return; }

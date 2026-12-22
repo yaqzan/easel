@@ -194,17 +194,21 @@ function warp(img: TileImage, b: Rect, m: Mat3, q: Interpolation, clip?: Rect): 
     const scales = corners(b).map(p => localScale(m, p)), kx = Math.min(1, Math.max(...scales.map(s => s.x))), ky = Math.min(1, Math.max(...scales.map(s => s.y)));
     if (kx < 0.98 || ky < 0.98) {
       const pre = scaling(Math.max(kx, 0.5 / b.w), Math.max(ky, 0.5 / b.h));
-      src = scaleImage(img, b, pre, q, need(pre, m, out, b), true);
+      const back = sourceOf(m, out);
+      src = scaleImage(img, b, pre, q, back ? intersect(inflate(boundsOfTransformed(pre, back), 4), boundsOfTransformed(pre, b)) : undefined, true);
       sr = boundsOfTransformed(pre, b);
       m = mul(m, invert(pre)!);
     }
   }
   const inv = invert(m);
   if (!inv) return TileImage.empty(ch, fill);
-  const W = sr.w + 2 * PAD, H = sr.h + 2 * PAD, px = src.read({ x: sr.x - PAD, y: sr.y - PAD, w: W, h: H });
-  extend(px, W, H, ch);
+  // Only the part of the source this piece of the result looks at.
+  const back = sourceOf(m, out), all = inflate(sr, PAD), r = back ? intersect(inflate(back, PAD + 2), all) : all;
+  if (isEmpty(r)) return TileImage.empty(ch, fill);
+  const W = r.w, H = r.h, px = src.read(r);
+  extend(px, W, H, ch, sr.x - r.x, sr.y - r.y, r.x + r.w - sr.x - sr.w, r.y + r.h - sr.y - sr.h);
   const edges = quadEdges(quad), tiles = new Map<number, Pixels>(), taps = q === 'bicubic' ? 4 : 2, affine = isAffine(inv);
-  const c: Warp = { px, W, ch, fill, inv, edges, taps, lut: q === 'nearest' ? null : lut(q, taps), u0: PAD - sr.x, v0: PAD - sr.y, uMax: PAD + sr.w - 0.5, vMax: PAD + sr.h - 0.5 };
+  const c: Warp = { px, W, ch, fill, inv, edges, taps, lut: q === 'nearest' ? null : lut(q, taps), u0: -r.x, v0: -r.y, uMin: sr.x - r.x - 0.5, vMin: sr.y - r.y - 0.5, uMax: sr.x - r.x + sr.w - 0.5, vMax: sr.y - r.y + sr.h - 0.5 };
   for (let ty = 0; ty * TILE < out.h; ty++) for (let tx = 0; tx * TILE < out.w; tx++) {
     const tr = { x: out.x + tx * TILE, y: out.y + ty * TILE, w: TILE, h: TILE };
     if (ch === 4 && affine) {
@@ -220,15 +224,15 @@ function warp(img: TileImage, b: Rect, m: Mat3, q: Interpolation, clip?: Rect): 
   }
   return new TileImage(ch, fill, tiles, out.x, out.y);
 }
-/** The part of the pre-shrunk image (space `pre`) that m sends into `out`. */
-function need(pre: Mat3, m: Mat3, out: Rect, b: Rect): Rect | undefined {
-  const back = isAffine(m) && invert(m);
-  return back ? intersect(inflate(boundsOfTransformed(mul(pre, back), out), 4), boundsOfTransformed(pre, b)) : undefined;
+/** Bounds of what m sends into `out`. Null when part of `out` lies past the horizon, where bounds mean nothing. */
+export function sourceOf(m: Mat3, out: Rect): Rect | null {
+  const v = invert(m), w = v && corners(out).map(p => v[6] * p.x + v[7] * p.y + v[8]);
+  return w && (w.every(x => x > 1e-9) || w.every(x => x < -1e-9)) ? boundsOfTransformed(v, out) : null;
 }
 
-interface Warp { px: Pixels; W: number; ch: 1 | 4; fill: number; inv: Mat3; edges: Edges; taps: number; lut: Float32Array | null; u0: number; v0: number; uMax: number; vMax: number }
-function warpTile({ px, W, ch, fill, inv, edges, taps, lut: L, u0, v0, uMax, vMax }: Warp, tr: Rect, part: Rect, nx: number, ny: number): Pixels | null {
-  const [ia, ib, ic, id, ie, ig, ip, iq, ir] = inv, min = PAD - 0.5, half = taps / 2 - 1, ns = nx * ny, nn = 1 / ns;
+interface Warp { px: Pixels; W: number; ch: 1 | 4; fill: number; inv: Mat3; edges: Edges; taps: number; lut: Float32Array | null; u0: number; v0: number; uMin: number; vMin: number; uMax: number; vMax: number }
+function warpTile({ px, W, ch, fill, inv, edges, taps, lut: L, u0, v0, uMin, vMin, uMax, vMax }: Warp, tr: Rect, part: Rect, nx: number, ny: number): Pixels | null {
+  const [ia, ib, ic, id, ie, ig, ip, iq, ir] = inv, half = taps / 2 - 1, ns = nx * ny, nn = 1 / ns;
   const t = new Uint8ClampedArray(TILE * TILE * ch);
   if (fill) t.fill(fill);
   let any = false;
@@ -243,7 +247,7 @@ function warpTile({ px, W, ch, fill, inv, edges, taps, lut: L, u0, v0, uMax, vMa
       for (let k = 0; k < ns; k++) {
         const X = x + (k % nx + 0.5) / nx, Y = y + (Math.floor(k / nx) + 0.5) / ny, w = ip * X + iq * Y + ir;
         let u = (ia * X + ib * Y + ic) / w + u0 - 0.5, v = (id * X + ie * Y + ig) / w + v0 - 0.5;
-        u = u < min ? min : u > uMax ? uMax : u; v = v < min ? min : v > vMax ? vMax : v;
+        u = u < uMin ? uMin : u > uMax ? uMax : u; v = v < vMin ? vMin : v > vMax ? vMax : v;
         if (!L) {
           const s = (Math.min(vMax - 0.5, Math.round(v)) * W + Math.min(uMax - 0.5, Math.round(u))) * ch;
           if (ch === 4) { a = px[s + 3]; r = px[s] * a; g = px[s + 1] * a; b = px[s + 2] * a; } else a = px[s];
@@ -274,16 +278,18 @@ function warpTile({ px, W, ch, fill, inv, edges, taps, lut: L, u0, v0, uMax, vMa
   return any ? t : null;
 }
 
-/** Repeat the content's border into the padding. */
-function extend(px: Pixels, W: number, H: number, ch: number): void {
-  for (let y = PAD; y < H - PAD; y++) for (let p = 0; p < PAD; p++) {
-    px.copyWithin((y * W + p) * ch, (y * W + PAD) * ch, (y * W + PAD + 1) * ch);
-    px.copyWithin((y * W + W - 1 - p) * ch, (y * W + W - 1 - PAD) * ch, (y * W + W - PAD) * ch);
+/** Repeat the content's border into the padding: that many columns or rows on each side, none where it is negative. */
+function extend(px: Pixels, W: number, H: number, ch: number, left: number, top: number, right: number, bottom: number): void {
+  const copy = (to: number, from: number, n: number) => px.copyWithin(to * ch, from * ch, (from + n) * ch);
+  for (let y = 0; y < H; y++) {
+    for (let p = 0; p < left; p++) copy(y * W + p, y * W + left, 1);
+    for (let p = 0; p < right; p++) copy(y * W + W - 1 - p, y * W + W - 1 - right, 1);
   }
-  for (let p = 0; p < PAD; p++) { px.copyWithin(p * W * ch, PAD * W * ch, (PAD + 1) * W * ch); px.copyWithin((H - 1 - p) * W * ch, (H - 1 - PAD) * W * ch, (H - PAD) * W * ch); }
+  for (let p = 0; p < top; p++) copy(p * W, top * W, W);
+  for (let p = 0; p < bottom; p++) copy((H - 1 - p) * W, (H - 1 - bottom) * W, W);
 }
 /** How long a one-pixel step along x and along y becomes at a point. */
-function localScale(m: Mat3, p: Point): Point {
+export function localScale(m: Mat3, p: Point): Point {
   const w = m[6] * p.x + m[7] * p.y + m[8], q = apply(m, p.x, p.y);
   return { x: Math.hypot(m[0] - q.x * m[6], m[3] - q.y * m[6]) / Math.abs(w), y: Math.hypot(m[1] - q.x * m[7], m[4] - q.y * m[7]) / Math.abs(w) };
 }

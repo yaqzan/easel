@@ -1,6 +1,7 @@
 // Layer, history, view, window, colour and help commands. The Layers panel itself is Panel.tsx.
 import type { CommandId } from '../../app/commandTable';
-import { implement } from '../../app/commands';
+import { effect } from '@preact/signals';
+import { implement, isEnabled, run } from '../../app/commands';
 import type { Session } from '../../app/session';
 import { bg, notify, withBusy } from '../../app/state';
 import { modal } from '../../app/tools';
@@ -95,13 +96,18 @@ implement('layer.viaCut', { run: s => via(s, true), enabled: some });
 
 // ---- deleting, naming
 const allLocked = (l: Layer) => l.lockAlpha && l.lockPixels && l.lockPosition;
+/** Why these layers can't be deleted, or null. */
+export function undeletable(d: Doc, ls: readonly Layer[]): string | null {
+  const locked = ls.find(allLocked);
+  if (locked) return `"${locked.name}" is locked. Unlock it before deleting it.`;
+  return ls.reduce((n, l) => n + idsIn(l).length, 0) >= layerCount(d) ? 'A document needs at least one layer.' : null;
+}
 /** Delete the selected layers (or, while its mask is being edited, just the mask). */
 export async function deleteActive(s: Session, askGroup = true): Promise<void> {
   const d = s.committed.peek(), sel = activeLayers(d);
   if (s.editMask.peek() && activeLayer(d)?.mask) return dropMask(s);
-  const locked = sel.find(allLocked);
-  if (locked) return notify(`"${locked.name}" is locked. Unlock it before deleting it.`);
-  if (sel.reduce((n, l) => n + idsIn(l).length, 0) >= layerCount(d)) return notify('A document needs at least one layer.');
+  const why = undeletable(d, sel);
+  if (why) return notify(why);
   if (askGroup && sel.length === 1 && sel[0].kind === 'group' && sel[0].children.length) {
     const how = await ask('Delete Group', `Delete the group "${sel[0].name}" and its contents, or only the group?`, [['all', 'Group and Contents'], ['group', 'Group Only']]);
     if (!how) return;
@@ -197,6 +203,32 @@ implement('layer.lock', {
   run: s => { const d = s.committed.peek(), on = !activeLayers(d).every(allLocked); s.commit(on ? 'Lock Layers' : 'Unlock Layers', patchActive(on ? d : unlockBackgroundIfActive(d), l => ({ ...l, lockAlpha: on, lockPixels: on, lockPosition: on }))); },
   enabled: some,
 });
+export function toggleLock(s: Session, k: 'lockAlpha' | 'lockPixels' | 'lockPosition', on = !activeLayer(s.committed.peek())![k]): void {
+  s.commit(on ? 'Lock Layers' : 'Unlock Layers', patchActive(on ? s.committed.peek() : unlockBackgroundIfActive(s.committed.peek()), l => ({ ...l, [k]: on })));
+}
+implement('layer.lockAlpha', { run: s => toggleLock(s, 'lockAlpha'), enabled: some });
+implement('layer.maskOverlay', { run: s => { s.redMask.value = !s.redMask.peek(); }, enabled: s => !!active(s)?.mask });
+
+// ---- transforming a copy
+/** Duplicate the layer (or the selected pixels) and transform that. The copy goes away again when the transform is cancelled. */
+const onCopy = (id: 'edit.transformCopy' | 'edit.transformAgainCopy', then: CommandId) => implement(id, {
+  run: async s => {
+    const before = s.committed.peek();
+    await run('layer.viaCopy');
+    const copy = s.committed.peek();
+    if (copy === before) return;
+    await run(then);
+    // The transform is committed just after its modal ends, so look a moment later.
+    const stop = effect(() => { if (!modal.value) setTimeout(() => {
+      stop();
+      const i = s.index.peek();
+      if (s.committed.peek() === copy) goTo(s, i - 1); else if (s.history.peek()[i - 1]?.doc === copy) s.join();
+    }, 0); });
+  },
+  enabled: s => some(s) && isEnabled(then),
+});
+onCopy('edit.transformCopy', 'edit.freeTransform');
+onCopy('edit.transformAgainCopy', 'edit.transformAgain');
 
 // ---- selecting layers
 const neighbour = (s: Session, dir: 1 | -1) => {
@@ -205,6 +237,16 @@ const neighbour = (s: Session, dir: 1 | -1) => {
   const i = a ? rows.findIndex(r => r.layer.id === a.id) : -1;
   s.setActive([rows[(i - dir + rows.length) % rows.length].layer.id]);
 };
+/** Grow the layer selection by one row, or shrink it when going back over selected ones. */
+const extend = (s: Session, dir: 1 | -1) => {
+  const d = s.committed.peek(), ids = panelRows(d).map(r => r.layer.id), a = d.active.at(-1), next = a == null ? undefined : ids[ids.indexOf(a) - dir];
+  if (next != null) s.setActive([...d.active.filter(i => i !== next && !(i === a && d.active.includes(next))), next]);
+};
+implement('layer.extendAbove', s => extend(s, 1));
+implement('layer.extendBelow', s => extend(s, -1));
+const end = (s: Session, i: 0 | -1) => { const r = panelRows(s.committed.peek()).at(i); if (r) s.setActive([r.layer.id]); };
+implement('layer.selectTop', s => end(s, 0));
+implement('layer.selectBottom', s => end(s, -1));
 implement('layer.selectAbove', s => neighbour(s, 1));
 implement('layer.selectBelow', s => neighbour(s, -1));
 implement('layer.selectAll', s => { const d = s.committed.peek(); s.setActive(d.layers.filter(l => !isBackground(d, l)).map(l => l.id)); });

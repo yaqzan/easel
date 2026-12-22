@@ -3,14 +3,15 @@ import { useRef, useState } from 'preact/hooks';
 import { openDialog, pickColor, type DialogProps } from '../../app/dialogs';
 import type { Session } from '../../app/session';
 import { currentGradient, fg, notify, session } from '../../app/state';
+import { ready } from '../../app/tools';
 import { psdColor } from '../../core/color';
-import { gradientAxis, gradientRamp, paintGradient, solidGradient } from '../../core/gradient';
+import { gradientAxis, gradientRamp, paintGradient } from '../../core/gradient';
 import type { Rect } from '../../core/geom';
 import { type Doc, docRect, type FillLayer, findLayer, layerBase, nextName, updateLayer, type VectorContent } from '../../core/model';
 import { type Pixels, TILE, TileImage, tileKey } from '../../core/tiles';
 import { renderFill } from '../../core/vector';
 import { Check, Dialog, Num, Sel, Slider, Swatch, type Option } from '../../ui/kit';
-import { GradientEditor } from './gradients';
+import { GradientEditor } from '../effects/GradientEditor';
 import { placed } from './place';
 
 /** Solid colour and gradient fill layers: creating, editing, and their settings. */
@@ -41,7 +42,7 @@ function GradientSettings({ c, set, commit }: { c: GradientContent; set(c: Gradi
   const patch = (p: Partial<GradientContent>) => set({ ...c, ...p }), now = (p: Partial<GradientContent>) => { patch(p); commit(); };
   return (
     <div class="adj">
-      <GradientEditor value={c} reverse={c.reverse} extra={[solidGradient('Foreground to Transparent', fg.peek(), fg.peek(), 1, 0)]} set={({ name, colorStops, opacityStops }) => patch({ name: name ?? 'Custom', colorStops: colorStops ?? [], opacityStops: opacityStops ?? [] })} commit={commit} />
+      <GradientEditor value={c} onInput={patch} onCommit={commit} />
       <div class="k-row adj-spread"><Sel label="Style" value={c.style ?? 'linear'} options={STYLES} onChange={style => now({ style })} /><Num label="Angle" value={c.angle ?? 90} min={-360} max={360} unit={'\u00b0'} onInput={angle => patch({ angle })} onCommit={commit} /></div>
       <Slider label="Scale" value={Math.round((c.scale ?? 1) * 100)} min={10} max={150} unit="%" onInput={v => patch({ scale: v / 100 })} onCommit={commit} />
       <div class="k-row"><Check checked={!!c.reverse} onChange={reverse => now({ reverse })}>Reverse</Check><Check checked={!!c.dither} title="Reduces banding" onChange={dither => now({ dither })}>Dither</Check></div>
@@ -91,7 +92,7 @@ export function FillProperties({ layerId }: { layerId: number }) {
   const s = session.value, l = s && findLayer(s.doc.value, layerId), last = useRef<VectorContent | null>(null);
   const [show] = useState(() => throttled((c: VectorContent) => { const x = session.peek(); if (x) x.preview(redraw(x.committed.peek(), layerId, c, true)); }));
   if (!s || l?.kind !== 'fill') return null;
-  const c = last.current ?? l.content, set = (v: VectorContent) => { last.current = v; show(v); };
+  const c = last.current ?? l.content, set = (v: VectorContent) => { if (!ready()) return; last.current = v; show(v); };
   const commit = () => { show.stop(); const v = last.current; last.current = null; if (v) s.commit('Modify Fill Layer', redraw(s.committed.peek(), layerId, v)); };
   return (
     <div class="adj-props">

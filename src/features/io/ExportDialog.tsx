@@ -4,7 +4,7 @@ import { openDialog, type DialogProps } from '../../app/dialogs';
 import type { Session } from '../../app/session';
 import type { RGB } from '../../core/model';
 import { Check, Dialog, Group, Num, Row, Sel, Slider, Swatch } from '../../ui/kit';
-import { ask, job, lean } from './client';
+import { ask, free, job, lean } from './client';
 import { baseOf, download, pickSave, writeTo } from './files';
 import type { EncodeOptions, Encoded, Format } from './protocol';
 import './io.css';
@@ -17,6 +17,7 @@ const MAX_SIDE = 16384;
 
 /** Let the user choose where, then write. The picker comes first: it needs the click that is happening now. */
 async function deliver(name: string, format: Format, make: () => Promise<Encoded>): Promise<boolean> {
+  if (!free()) return false;
   const [label, mime] = KIND[format], h = await pickSave(`${name}.${format}`, label, mime, format === 'jpg' ? ['jpg', 'jpeg'] : [format]);
   if (!h) return false;
   const done = await job(`Exporting ${label}`, async () => { const { blob } = await make(); if (h === 'download') download(blob, `${name}.${format}`); else await writeTo(h, blob); return true; });

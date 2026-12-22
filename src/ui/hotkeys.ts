@@ -1,17 +1,22 @@
 import { batch } from '@preact/signals';
-import { chord, commandFor, run } from '../app/commands';
+import { chord, commandFor, run, viewOnly } from '../app/commands';
 import { dialogs } from '../app/dialogs';
 import { notice, screenMode, session } from '../app/state';
-import { borrowed, currentTool, getTool, modal, redrawOverlay, selectTool, slotTool, toolId, toolSlots, toolsIn } from '../app/tools';
-import { cycleBlend, dialDigit } from '../features/layers/act';
+import { borrowed, currentTool, getTool, modal, ready, redrawOverlay, selectTool, slotTool, toolId, toolSlots, toolsIn } from '../app/tools';
+import { BLEND_KEYS, cycleBlend, dialDigit, setBlend } from '../features/layers/act';
+import { isBrushTool, setBrush } from '../features/paint/settings';
 import { cancelDrag, dragging } from './Stage';
 
-const isText = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || (t.matches('input,textarea,select') && !t.matches('input[type=range],input[type=checkbox],input[type=radio],input[type=color]')));
+/** Outside dialogs a dropdown gives the keyboard back: letters pick tools, not options. (Chromium keeps the keys of an open list to itself.) */
+const isDropdown = (t: EventTarget | null) => t instanceof HTMLSelectElement && !t.closest('[role=dialog]');
+const isText = (t: EventTarget | null) => t instanceof HTMLElement && !isDropdown(t) && (t.isContentEditable || (t.matches('input,textarea,select') && !t.matches('input[type=range],input[type=checkbox],input[type=radio],input[type=color]')));
 /** Tools that turn into the eyedropper while Alt is held; tool groups that don't turn into Move while Ctrl is held. */
 const ALT_PICKS = new Set(['brush', 'pencil', 'gradient', 'bucket']);
 const CTRL_KEEPS = new Set(['move', 'hand', 'rotate', 'zoom', 'crop', 'pen', 'pathselect', 'shape', 'type']);
 /** Tools whose digits and Shift+= belong to a brush, not to the active layer. */
 const PAINTS = new Set(['heal', 'brush', 'stamp', 'historybrush', 'eraser', 'gradient', 'blur', 'dodge']);
+/** Tools with a blend mode of their own, which Shift+Alt+letter sets. */
+const BLENDING = new Set(['brush', 'pencil', 'clone', 'history-brush']);
 
 /** Shortcuts the browser would act on (save page, print, find, menus, reload...). Editing keys stay with text fields. */
 function browserOwns(e: KeyboardEvent, text: boolean): boolean {
@@ -31,16 +36,23 @@ export function installHotkeys(): void {
     if (dragging()) return;
     if (dialogs.peek().length && !space) { if (borrowed.peek()) borrowed.value = null; return; }
     if (space) t = c || a ? 'zoom' : 'hand';
-    else if (!modal.peek()) { if (a && !c && ALT_PICKS.has(toolId.peek())) t = 'eyedropper'; else if (c && !a && !CTRL_KEEPS.has(getTool(toolId.peek())?.group ?? '')) t = 'move'; }
+    else if (!modal.peek()) { if (a && !c && ALT_PICKS.has(toolId.peek())) t = 'eyedropper'; else if (c && !CTRL_KEEPS.has(getTool(toolId.peek())?.group ?? '')) t = 'move'; }
     if (t !== borrowed.peek()) { borrowed.value = t; redrawOverlay(); }
   };
   addEventListener('keydown', e => {
     if (e.defaultPrevented) return;
     const text = isText(e.target), inDialog = dialogs.peek().length > 0;
     if (e.key === 'Alt' || browserOwns(e, text)) e.preventDefault();
+    if (isDropdown(e.target)) { e.preventDefault(); (e.target as HTMLElement).blur(); }
+    // A dialog's first field has the keyboard from the start, but nobody types these into it.
+    if (inDialog && (e.ctrlKey || e.metaKey)) {
+      if (e.code === 'Space') { e.preventDefault(); space = true; borrow(e); return; }
+      const id = commandFor(chord(e));
+      if (id && viewOnly(id)) { e.preventDefault(); void run(id); return; }
+    }
     if (text) { if (e.key === 'Escape' && !inDialog) (e.target as HTMLElement).blur(); return; }
     const s = session.peek(), m = modal.peek(), ch = chord(e);
-    if (e.code === 'Space' && !(e.target as Element | null)?.closest?.('[role=dialog] button')) {
+    if (e.code === 'Space' && !(e.target as Element | null)?.closest?.('[role=dialog] :is(button,input)')) {
       e.preventDefault();
       if (s && !inDialog && currentTool()?.key?.(e, s)) { redrawOverlay(); return; }
       space = true; borrow(e); return;
@@ -57,15 +69,21 @@ export function installHotkeys(): void {
     const id = commandFor(ch);
     if (id) { e.preventDefault(); if (!e.repeat || /undo|redo|zoom|forward|backward|select(Above|Below)/i.test(id)) void run(id); return; }
     const slot = /^(Shift\+)?[A-Z]$/.test(ch) ? toolSlots.find(x => x.key && x.key === ch.at(-1)) : undefined;
-    if (slot && (!m || m.autoCommit)) {
+    if (slot) {
       const list = toolsIn(slot.group), cur = slotTool.peek()[slot.group] ?? list[0]?.id;
       if (!list.length) return;
       e.preventDefault();
       batch(() => {
-        m?.commit();
+        if (!ready()) return;
         const inSlot = list.some(t => t.id === toolId.peek());
         selectTool(ch.startsWith('Shift') && inSlot ? list[(list.findIndex(t => t.id === toolId.peek()) + 1) % list.length].id : cur);
       });
+      return;
+    }
+    const mode = /^Alt\+Shift\+[A-Z]$/.test(ch) && BLEND_KEYS[ch.at(-1)!], brush = toolId.peek();
+    if (s && !m && mode) {
+      e.preventDefault();
+      if (isBrushTool(brush) && BLENDING.has(brush)) setBrush(brush, { mode }); else setBlend(s, mode);
       return;
     }
     if (s && !m && !PAINTS.has(getTool(toolId.peek())?.group ?? '')) {
@@ -93,6 +111,6 @@ export function installHotkeys(): void {
     if (isText(document.activeElement)) (document.activeElement as HTMLElement).blur();
     e.preventDefault();
   }, true);
-  addEventListener('change', e => { const el = e.target as HTMLElement; if (free(el) || el.matches('select')) if (!el.closest('[role=dialog]')) el.blur(); });
+  addEventListener('change', e => { if (free(e.target as Element)) (e.target as HTMLElement).blur(); });
   addEventListener('contextmenu', e => { if (!isText(e.target)) e.preventDefault(); });
 }

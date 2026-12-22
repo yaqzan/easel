@@ -1,24 +1,27 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { run } from '../app/commands';
 import type { Session } from '../app/session';
+import { dialogs } from '../app/dialogs';
 import { busy, notice, session, sessions } from '../app/state';
 import { zoomAt } from '../app/view';
 import { activeLayer } from '../core/model';
 import { switchTo } from './documents';
 
 const pct = (z: number) => { const p = z * 100; return p >= 100 ? String(Math.round(p * 10) / 10) : String(+p.toFixed(p < 10 ? 2 : 1)); };
-const close = (s: Session) => { switchTo(s); void run('file.close'); };
+const close = (s: Session) => { if (switchTo(s)) void run('file.close'); };
 
 function Tab({ s }: { s: Session }) {
   const on = session.value === s, l = activeLayer(s.doc.value), part = s.quickMask.value ? 'Quick Mask/8' : s.editMask.value && l?.mask ? 'Layer Mask/8' : 'RGB/8';
   const text = `${s.name.value} @ ${pct(s.view.value.zoom)}% (${l ? `${l.name.length > 26 ? `${l.name.slice(0, 25)}...` : l.name}, ` : ''}${part})${s.dirty.value ? ' *' : ''}`;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (on) ref.current!.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [on, text]);
   return (
-    <div class={`tab${on ? ' active' : ''}`} role="tab" aria-selected={on} title={text} onPointerDown={e => { if (e.button === 0 && !(e.target as Element).closest('button')) switchTo(s); if (e.button === 1) e.preventDefault(); }} onAuxClick={e => { if (e.button === 1) close(s); }}>
+    <div class={`tab${on ? ' active' : ''}`} ref={ref} data-doc={s.id} role="tab" aria-selected={on} title={text} onPointerDown={e => { if (e.button === 0 && !(e.target as Element).closest('button')) switchTo(s); if (e.button === 1) e.preventDefault(); }} onAuxClick={e => { if (e.button === 1) close(s); }}>
       <span>{text}</span><button type="button" aria-label={`Close ${s.name.value}`} onClick={() => close(s)}>&times;</button>
     </div>
   );
 }
-export const Tabs = () => <div class="tabs" role="tablist" onWheel={e => { e.currentTarget.scrollLeft += e.deltaY; }}>{sessions.value.map(s => <Tab key={s.id} s={s} />)}</div>;
+export const Tabs = () => <div class="tabs" role="tablist" inert={dialogs.value.length > 0} onWheel={e => { e.currentTarget.scrollLeft += e.deltaY; }}>{sessions.value.map(s => <Tab key={s.id} s={s} />)}</div>;
 
 export function StatusBar() {
   const s = session.value;
@@ -33,7 +36,7 @@ export function StatusBar() {
 function ZoomField({ s }: { s: Session }) {
   const [text, setText] = useState<string | null>(null);
   return (
-    <input class="zoom-field" type="text" aria-label="Zoom" title="Zoom" value={text ?? `${pct(s.view.value.zoom)}%`} onFocus={e => { setText(pct(s.view.peek().zoom)); const t = e.currentTarget; requestAnimationFrame(() => t.select()); }}
+    <input class="zoom-field" type="text" aria-label="Zoom" title="Zoom" value={text ?? `${pct(s.view.value.zoom)}%`} onFocus={e => { setText(pct(s.view.peek().zoom)); const t = e.currentTarget; requestAnimationFrame(() => { if (document.activeElement === t) t.select(); }); }}
       onInput={e => setText(e.currentTarget.value)} onBlur={() => setText(null)}
       onKeyDown={e => { if (e.key !== 'Enter') return; const v = parseFloat(e.currentTarget.value); if (v > 0) zoomAt(s, v / 100); e.currentTarget.blur(); }} />
   );

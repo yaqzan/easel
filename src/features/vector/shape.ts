@@ -1,5 +1,4 @@
 import type { VectorContent } from 'ag-psd';
-import { editTarget } from '../../app/target';
 import type { Session } from '../../app/session';
 import { currentGradient, fg, notify, persisted, session } from '../../app/state';
 import { lum } from '../../core/color';
@@ -8,6 +7,7 @@ import { activeLayer, docRect, findLayer, insertAbove, layerBase, nextName, upda
 import { writeThrough } from '../../core/pixels';
 import type { TileImage } from '../../core/tiles';
 import { livePaths, liveShape, renderShape } from '../../core/vector';
+import { paintTarget } from '../paint/sample';
 
 /** CSS px per document px. */
 export const viewScale = (s: Session) => s.view.peek().zoom / (window.devicePixelRatio || 1);
@@ -50,7 +50,7 @@ export function editLive(p: Partial<NonNullable<Shape['live']>>, preview = false
 
 /** Put pixels onto whatever is being painted on: the layer, its mask or the quick mask. False when nothing can be. */
 export function paintImage(s: Session, img: TileImage, label: string): boolean {
-  const d = s.committed.peek(), t = editTarget(s, d), b = img.bounds(), r = b && intersect(b, docRect(d));
+  const d = s.committed.peek(), t = paintTarget(s, d), b = img.bounds(), r = b && intersect(b, docRect(d));
   if (typeof t === 'string') { notify(t); return false; }
   if (!r || isEmpty(r)) { notify('That is outside the canvas.'); return false; }
   const top = img.read(r), cur = t.image.read(r), n = r.w * r.h;

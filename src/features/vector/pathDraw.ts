@@ -3,6 +3,7 @@ import { showExtras } from '../../app/state';
 import type { ViewXform } from '../../app/tools';
 import type { Doc } from '../../core/model';
 import { segments } from '../../core/vector';
+import { workShown } from './pathOps';
 
 /** Overlay drawing for paths, in CSS px. */
 type G = CanvasRenderingContext2D;
@@ -41,4 +42,4 @@ export function drawAnchors(g: G, v: ViewXform, paths: readonly BezierPath[], pi
   });
 }
 /** The work path, for tools that make or use one. */
-export function drawWork(g: G, v: ViewXform, d: Doc): void { if (d.path && showExtras.peek()) strokeOutline(g, v, d.path); }
+export function drawWork(g: G, v: ViewXform, d: Doc): void { if (workShown(d) && showExtras.peek()) strokeOutline(g, v, d.path!); }

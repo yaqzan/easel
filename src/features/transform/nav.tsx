@@ -9,6 +9,7 @@ import type { Session } from '../../app/session';
 import { registerTool, type ToolEvent } from '../../app/tools';
 import { dpr, fit, panBy, stageSize, xform, zoomAt, zoomStep } from '../../app/view';
 import { Btn, Check, Num } from '../../ui/kit';
+import { commandEntries, openMenu } from '../../ui/Menu';
 import { pill, polygon } from './draw';
 
 /** Hand, rotate view and zoom. They only touch the view, so they also work during a transform or crop. */
@@ -40,7 +41,7 @@ registerTool({
     <Check checked={scrubby.value} onChange={v => { scrubby.value = v; }} title="Drag right to zoom in, left to zoom out">Scrubby Zoom</Check><FitButtons />
   </>,
   hover(e) { alt = e.alt; },
-  down(e, s) { alt = e.alt; zoom = { e, z: s.view.peek().zoom, moved: false, x: e.sx, y: e.sy }; },
+  down(e, s) { if (e.button) { openMenu(commandEntries(['view.fit', 'view.actual', null, 'view.zoomIn', 'view.zoomOut']), { x: e.raw.clientX, y: e.raw.clientY }); return; } alt = e.alt; zoom = { e, z: s.view.peek().zoom, moved: false, x: e.sx, y: e.sy }; },
   move(e, s) {
     if (!zoom) return;
     zoom.x = e.sx; zoom.y = e.sy; zoom.moved ||= Math.hypot(e.sx - zoom.e.sx, e.sy - zoom.e.sy) > 3;

@@ -15,15 +15,17 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CommandId, MenuItem } from '../../app/commandTable';
 import { run } from '../../app/commands';
 import type { Session } from '../../app/session';
-import { session } from '../../app/state';
+import { notify, session } from '../../app/state';
+import { ready } from '../../app/tools';
 import { activeLayer, activeLayers, findLayer, updateLayer, type BlendMode, type Doc, type Layer } from '../../core/model';
 import { Icon, Num } from '../../ui/kit';
+import { overTab } from '../../ui/carry';
 import { commandEntries, openMenu, useMenuKeys, type Entries } from '../../ui/Menu';
-import { BLENDS, unlocked, patchActive, ready, renaming, setBlend, setDial, setVisible, solo } from './act';
+import { BLENDS, unlocked, patchActive, renaming, setBlend, setDial, setVisible, solo } from './act';
 import { LABELS } from './dialogs';
 import { toggleEffect } from './EffectRows';
-import { addMaskSmart, deleteActive, linkMask, newBelow, toggleClip, toggleMask, unlockBackgroundIfActive } from './index';
-import { deleteLayers, duplicateLayers, idsIn, isBackground, layerCount, moveLayers, panelRows, unlockBackground, type RowInfo, type Slot } from './ops';
+import { addMaskSmart, deleteActive, linkMask, newBelow, toggleClip, toggleLock, toggleMask, undeletable } from './index';
+import { deleteLayers, duplicateLayers, idsIn, isBackground, moveLayers, panelRows, unlockBackground, type RowInfo, type Slot } from './ops';
 import { Row } from './Row';
 import { wholeThumbs } from './thumb';
 import { editContents, editStyle, loadMask, loadPixels } from './wire';
@@ -66,13 +68,11 @@ function Dial({ s, name, k, l, disabled }: { s: Session; name: string; k: 'opaci
   const touched = useRef(false);
   return (
     <Num label={`${name}:`} unit="%" width={44} min={0} max={100} disabled={disabled} value={Math.round((l?.[k] ?? 1) * 100)} title={`${name} (drag the label to scrub)`}
-      onInput={v => { if (!touched.current && !ready()) return; touched.current = true; setDial(s, k, v / 100, true); }} onCommit={v => { if (touched.current) setDial(s, k, v / 100); touched.current = false; }} />
+      onInput={v => { if (!touched.current && !ready()) return; touched.current = true; setDial(s, k, v / 100, true); }} onCommit={v => { if (touched.current) setDial(s, k, v / 100); touched.current = false; }}
+      onCancel={() => { if (touched.current) s.preview(null); touched.current = false; }} />
   );
 }
 const LOCKS = [['lockAlpha', alpha, 'Lock transparent pixels'], ['lockPixels', brush, 'Lock image pixels'], ['lockPosition', move, 'Lock position']] as const;
-function toggleLock(s: Session, k: (typeof LOCKS)[number][0], on: boolean): void {
-  if (ready()) s.commit(on ? 'Lock Layers' : 'Unlock Layers', patchActive(on ? s.committed.peek() : unlockBackgroundIfActive(s.committed.peek()), l => ({ ...l, [k]: on })));
-}
 function Top({ s, d }: { s: Session; d: Doc }) {
   const l = activeLayer(d), off = !l || activeLayers(d).every(x => isBackground(d, x));
   return (
@@ -80,7 +80,7 @@ function Top({ s, d }: { s: Session; d: Doc }) {
       <div><BlendPicker s={s} value={l?.blend ?? 'normal'} group={l?.kind === 'group'} disabled={off} /><Dial s={s} name="Opacity" k="opacity" l={l} disabled={off} /></div>
       <div>
         <span class="locks"><span class="k-label">Lock:</span>
-          {LOCKS.map(([k, icon, title]) => <button key={k} type="button" class={`mini-btn${l?.[k] ? ' active' : ''}`} disabled={!l} title={title} aria-label={title} onClick={() => toggleLock(s, k, !l![k])}><Icon svg={icon} size={13} /></button>)}
+          {LOCKS.map(([k, icon, title]) => <button key={k} type="button" class={`mini-btn${l?.[k] ? ' active' : ''}`} disabled={!l} title={title} aria-label={title} onClick={() => { if (ready()) toggleLock(s, k); }}><Icon svg={icon} size={13} /></button>)}
           <button type="button" class={`mini-btn${l && l.lockAlpha && l.lockPixels && l.lockPosition ? ' active' : ''}`} disabled={!l} title="Lock all (Ctrl+/)" aria-label="Lock all" onClick={() => void run('layer.lock')}><Icon svg={lockIcon} size={13} /></button>
         </span>
         <Dial s={s} name="Fill" k="fill" l={l} disabled={off} />
@@ -121,7 +121,8 @@ function finishDrop(s: Session, g: Drag, to: Drop, copy: boolean): void {
   const d = s.committed.peek();
   if (g.kind === 'layers') {
     if (to.button === 'bin') {
-      if (g.ids.reduce((n, id) => n + idsIn(findLayer(d, id)!).length, 0) < layerCount(d)) s.commit(g.ids.length > 1 ? 'Delete Layers' : 'Delete Layer', deleteLayers(d, g.ids));
+      const why = undeletable(d, g.ids.map(id => findLayer(d, id)!));
+      if (why) notify(why); else s.commit(g.ids.length > 1 ? 'Delete Layers' : 'Delete Layer', deleteLayers(d, g.ids));
     } else if (to.button === 'group') void run('layer.group');
     else if (to.button === 'new' || (copy && to.slot)) s.commit('Duplicate Layer', duplicateLayers(d, g.ids, to.slot));
     else if (to.slot) { const from = g.ids.some(id => isBackground(d, findLayer(d, id))) ? unlockBackground(d) : d, next = moveLayers(from, g.ids, to.slot); if (next !== from) s.commit('Layer Order', next); }
@@ -255,6 +256,7 @@ function Layers({ s }: { s: Session }) {
       // Captured only now: capturing on press would send double clicks to the list instead of the row.
       g.on = true; list.current!.setPointerCapture(e.pointerId);
     }
+    if (g.kind === 'layers') overTab(e, () => { drag.current = null; setDrop(null); setGhost(null); return { from: s, layers: activeLayers(s.committed.peek()), at: null }; });
     const b = list.current!.getBoundingClientRect();
     if (e.clientY < b.top + 18) list.current!.scrollTop -= 8; else if (e.clientY > b.bottom - 18 && e.clientY < b.bottom + 6) list.current!.scrollTop += 8;
     const first = findLayer(s.committed.peek(), g.ids[0]);

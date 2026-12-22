@@ -5,9 +5,11 @@ import resetIcon from 'lucide-static/icons/rotate-ccw.svg?raw';
 import trash from 'lucide-static/icons/trash-2.svg?raw';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Session } from '../../app/session';
+import { run } from '../../app/commands';
 import { session } from '../../app/state';
+import { ready } from '../../app/tools';
 import { defaultAdjustment } from '../../core/adjust';
-import { type Adjustment, type AdjustLayer, docRect, findLayer, type Layer, locate, removeLayers, updateLayer } from '../../core/model';
+import { type Adjustment, type AdjustLayer, docRect, findLayer, type Layer, locate, updateLayer } from '../../core/model';
 import { Btn } from '../../ui/kit';
 import { AdjustEditor, TITLES } from './AdjustEditor';
 import { average, belowReader, layersBelow, patches } from './below';
@@ -48,7 +50,7 @@ function Body({ s, l }: { s: Session; l: AdjustLayer }) {
   const commit = (a: Adjustment) => {
     // Leaving a field without changing it ends an edit too: that must not add a step.
     if (JSON.stringify(a) === JSON.stringify(saved())) { s.preview(null); return; }
-    s.commit(`Modify ${title} Layer`, updateLayer<AdjustLayer>(base(), id, { adj: a }));
+    if (ready()) s.commit(`Modify ${title} Layer`, updateLayer<AdjustLayer>(base(), id, { adj: a }));
   };
   // Leaving mid-edit (another layer picked, document switched) keeps what was on screen.
   const pending = useRef<Adjustment | null>(null), finish = useRef(commit);
@@ -59,16 +61,13 @@ function Body({ s, l }: { s: Session; l: AdjustLayer }) {
       <header>{title}</header>
       <AdjustEditor adj={adj} histogram={hist}
         sample={(x, y) => average(belowReader(base(), id), 4, x, y, docRect(base()))}
-        onInput={a => { pending.current = a; s.preview(updateLayer<AdjustLayer>(base(), id, { adj: a })); }}
+        onInput={a => { if (!ready()) return; pending.current = a; s.preview(updateLayer<AdjustLayer>(base(), id, { adj: a })); }}
         onCommit={a => { pending.current = null; commit(a); }} />
       <footer>
-        <Btn icon={clipIcon} active={l.clip} disabled={!canClip} title={l.clip ? 'Affects only the layer below. Click to affect all layers below' : 'Affects all layers below. Click to clip to the layer below'} onClick={() => s.commit(l.clip ? 'Release Clipping Mask' : 'Create Clipping Mask', updateLayer(base(), id, { clip: !l.clip }))} />
+        <Btn icon={clipIcon} active={l.clip} disabled={!canClip} title={l.clip ? 'Affects only the layer below. Click to affect all layers below' : 'Affects all layers below. Click to clip to the layer below'} onClick={() => ready() && s.commit(l.clip ? 'Release Clipping Mask' : 'Create Clipping Mask', updateLayer(base(), id, { clip: !l.clip }))} />
         <Btn icon={resetIcon} title="Reset to the starting settings" onClick={() => commit(defaultAdjustment(adj.type))} />
-        <Btn icon={l.visible ? eye : eyeOff} title={l.visible ? 'Hide this adjustment' : 'Show this adjustment'} onClick={() => s.amend(updateLayer(base(), id, { visible: !l.visible }))} />
-        <Btn icon={trash} title="Delete this adjustment layer" onClick={() => {
-          const d = base(), here = locate(d, id), next = removeLayers(d, [id]), near = here && (here.siblings[here.index - 1] ?? here.siblings[here.index + 1] ?? here.parent);
-          s.commit('Delete Layer', { ...next, active: near ? [near.id] : [] });
-        }} />
+        <Btn icon={l.visible ? eye : eyeOff} title={l.visible ? 'Hide this adjustment' : 'Show this adjustment'} onClick={() => ready() && s.amend(updateLayer(base(), id, { visible: !l.visible }))} />
+        <Btn icon={trash} title="Delete this adjustment layer" onClick={() => run('layer.delete')} />
       </footer>
     </div>
   );

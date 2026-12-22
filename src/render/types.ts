@@ -25,5 +25,7 @@ export interface Renderer {
   dispose(): void;
   /** Straight RGBA of the last GPU composite. Null when the software path drew it. */
   readComposite?(): Uint8Array | null;
+  /** Resolves when every layer style on screen is up to date (they are rendered in a worker). */
+  settled(): Promise<void>;
   readonly stats?: RenderStats | null;
 }

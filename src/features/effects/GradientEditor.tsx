@@ -22,27 +22,28 @@ export const gradientPresets = (): EffectSolidGradient[] => [
   preset('Copper', '4c1c0c', 'c5734a', 'fbd8c5', '7a3b1d', 'f0c9ae'), preset('Steel', '3b4148', 'cfd6dd', '6b747d', 'f3f6f8', '4a525a'), preset('Gold', '6b4a0f', 'f7e08b', 'b8862b', 'fff4c2', '8a5d14'), preset('Pastel', 'fbc2eb', 'a6c1ee'),
 ];
 
-type Pick = { kind: 'color' | 'opacity'; i: number };
+type Stop = { kind: 'color' | 'opacity'; i: number };
 /**
  * Presets, then the bar: opacity stops on top, colour stops below. Click beside the bar to add a stop,
  * drag one well away to remove it, drag a diamond to move the midpoint between two stops.
+ * onInput fires while dragging, onCommit when a change is finished.
  */
-export function GradientEditor({ value, onInput, presets = true }: { value: EffectSolidGradient; onInput(g: EffectSolidGradient): void; presets?: boolean }) {
-  const [sel, setSel] = useState<Pick>({ kind: 'color', i: 0 }), bar = useRef<HTMLDivElement>(null);
+export function GradientEditor({ value, onInput, onCommit }: { value: EffectSolidGradient; onInput(g: EffectSolidGradient): void; onCommit?(): void }) {
+  const [sel, setSel] = useState<Stop>({ kind: 'color', i: 0 }), bar = useRef<HTMLDivElement>(null);
   const by = <T extends { location: number }>(l: readonly T[] | undefined) => [...(l ?? [])].sort((a, b) => a.location - b.location);
   const colors = by(value.colorStops), opacities = by(value.opacityStops?.length ? value.opacityStops : solidGradient('', { r: 0, g: 0, b: 0 }, { r: 0, g: 0, b: 0 }).opacityStops);
   const put = (c: ColorStop[], o: OpacityStop[]) => onInput({ ...value, type: 'solid', name: 'Custom', colorStops: by(c), opacityStops: by(o) });
   const at = (x: number) => { const b = bar.current!.getBoundingClientRect(); return clamp((x - b.left) / b.width, 0, 1); };
-  const list = (kind: Pick['kind']): (ColorStop | OpacityStop)[] => (kind === 'color' ? colors : opacities);
-  const save = (kind: Pick['kind'], l: (ColorStop | OpacityStop)[]) => (kind === 'color' ? put(l as ColorStop[], opacities) : put(colors, l as OpacityStop[]));
+  const list = (kind: Stop['kind']): (ColorStop | OpacityStop)[] => (kind === 'color' ? colors : opacities);
+  const save = (kind: Stop['kind'], l: (ColorStop | OpacityStop)[]) => (kind === 'color' ? put(l as ColorStop[], opacities) : put(colors, l as OpacityStop[]));
   const track = (e: PointerEvent, move: (m: PointerEvent) => void) => {
     e.preventDefault(); e.stopPropagation();
     const el = bar.current!;
     el.setPointerCapture(e.pointerId);
     el.onpointermove = move;
-    el.onpointerup = el.onpointercancel = () => { el.onpointermove = el.onpointerup = el.onpointercancel = null; };
+    el.onpointerup = el.onpointercancel = () => { el.onpointermove = el.onpointerup = el.onpointercancel = null; onCommit?.(); };
   };
-  const drag = (e: PointerEvent, kind: Pick['kind'], stops: (ColorStop | OpacityStop)[], stop: ColorStop | OpacityStop) => {
+  const drag = (e: PointerEvent, kind: Stop['kind'], stops: (ColorStop | OpacityStop)[], stop: ColorStop | OpacityStop) => {
     const rest = stops.filter(s => s !== stop), b = bar.current!.getBoundingClientRect();
     setSel({ kind, i: stops.indexOf(stop) });
     track(e, m => {
@@ -60,7 +61,7 @@ export function GradientEditor({ value, onInput, presets = true }: { value: Effe
     save(kind, l);
     drag(e, kind, l, stop);
   };
-  const mids = (kind: Pick['kind'], stops: (ColorStop | OpacityStop)[]) => stops.slice(1).map((s, i) => {
+  const mids = (kind: Stop['kind'], stops: (ColorStop | OpacityStop)[]) => stops.slice(1).map((s, i) => {
     const a = stops[i].location, w = s.location - a;
     // Too close together to grab anything between them.
     if (w < 0.06) return null;
@@ -68,10 +69,10 @@ export function GradientEditor({ value, onInput, presets = true }: { value: Effe
       onPointerDown={e => track(e, m => save(kind, stops.map(x => (x === s ? { ...s, midpoint: clamp(+((at(m.clientX) - a) / w).toFixed(3), 0.05, 0.95) } : x))))} />;
   });
   const cur = list(sel.kind)[Math.min(sel.i, list(sel.kind).length - 1)], edit = (p: Partial<ColorStop & OpacityStop>) => { const n = { ...cur, ...p }, l = by(list(sel.kind).map(x => (x === cur ? n : x))) as (ColorStop | OpacityStop)[]; save(sel.kind, l); setSel({ kind: sel.kind, i: l.indexOf(n as ColorStop) }); };
-  const remove = () => { save(sel.kind, list(sel.kind).filter(x => x !== cur)); setSel({ kind: sel.kind, i: 0 }); };
+  const remove = () => { save(sel.kind, list(sel.kind).filter(x => x !== cur)); setSel({ kind: sel.kind, i: 0 }); onCommit?.(); };
   return (
     <div onKeyDown={e => { if (e.key === 'Delete' && !(e.target as HTMLElement).matches('input') && list(sel.kind).length > 2) { e.preventDefault(); remove(); } }}>
-      {presets && <div class="ge-presets">{gradientPresets().map(g => <button type="button" key={g.name} title={g.name} aria-label={g.name} class={g.name === value.name ? 'on' : ''} style={{ background: gradientCss(g) }} onClick={() => { setSel({ kind: 'color', i: 0 }); onInput({ ...value, ...g }); }} />)}</div>}
+      <div class="ge-presets">{gradientPresets().map(g => <button type="button" key={g.name} title={g.name} aria-label={g.name} class={g.name === value.name ? 'on' : ''} style={{ background: gradientCss(g) }} onClick={() => { setSel({ kind: 'color', i: 0 }); onInput({ ...value, ...g }); onCommit?.(); }} />)}</div>
       <div class="ge-bar" ref={bar} onPointerDown={add} title="Click above the bar for an opacity stop, below it for a color stop">
         <div class="ge-strip" style={{ background: gradientCss({ colorStops: colors, opacityStops: opacities }) }} />
         {mids('opacity', opacities)}{mids('color', colors)}
@@ -79,8 +80,8 @@ export function GradientEditor({ value, onInput, presets = true }: { value: Effe
         {colors.map((s, i) => <button type="button" key={`c${i}`} aria-label="Color stop" class={`ge-stop bottom${sel.kind === 'color' && s === cur ? ' sel' : ''}`} style={{ left: `${s.location * 100}%`, background: css(psdColor(s.color)) }} onPointerDown={e => drag(e, 'color', colors, s)} />)}
       </div>
       <div class="k-row" style={{ marginTop: 8 }}>
-        {'color' in cur ? <><span class="k-label">Color</span><Swatch color={psdColor(cur.color)} title="Stop Color" onInput={c => edit({ color: c, type: undefined })} /></> : <Num label="Opacity" value={cur.opacity * 100} min={0} max={100} unit="%" onInput={v => edit({ opacity: v / 100 })} />}
-        <Num label="Location" value={cur.location * 100} min={0} max={100} unit="%" onInput={v => edit({ location: v / 100 })} />
+        {'color' in cur ? <><span class="k-label">Color</span><Swatch color={psdColor(cur.color)} title="Stop Color" onInput={c => edit({ color: c, type: undefined })} onCommit={onCommit} /></> : <Num label="Opacity" value={cur.opacity * 100} min={0} max={100} unit="%" onInput={v => edit({ opacity: v / 100 })} onCommit={onCommit} />}
+        <Num label="Location" value={cur.location * 100} min={0} max={100} unit="%" onInput={v => edit({ location: v / 100 })} onCommit={onCommit} />
         <Btn disabled={list(sel.kind).length <= 2} onClick={remove}>Delete</Btn>
       </div>
     </div>

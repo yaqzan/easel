@@ -8,10 +8,10 @@ import { pickColor } from '../app/dialogs';
 /** Shared controls. Every number/slider reports live through onInput; onCommit fires once at the end of an edit. */
 type Kids = { children?: ComponentChildren };
 
-export interface NumProps { value: number; onInput(v: number): void; onCommit?(v: number): void; min?: number; max?: number; step?: number; unit?: string; label?: ComponentChildren; width?: number; disabled?: boolean; title?: string }
+export interface NumProps { value: number; onInput(v: number): void; onCommit?(v: number): void; /** Esc; without it the old value is put back through onInput and onCommit. */ onCancel?(): void; min?: number; max?: number; step?: number; unit?: string; label?: ComponentChildren; width?: number; disabled?: boolean; title?: string }
 /** Number field. Arrow keys step (Shift = x10), Enter commits, drag the label to scrub like Photoshop. */
-export function Num({ value, onInput, onCommit, min = -Infinity, max = Infinity, step = 1, unit = '', label, width = 46, disabled, title }: NumProps) {
-  const [text, setText] = useState<string | null>(null);
+export function Num({ value, onInput, onCommit, onCancel, min = -Infinity, max = Infinity, step = 1, unit = '', label, width = 46, disabled, title }: NumProps) {
+  const [text, setText] = useState<string | null>(null), old = useRef(value), escaped = useRef(false);
   const digits = step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(step)));
   const show = Number.isFinite(value) ? String(+value.toFixed(digits)) : '';
   const set = (v: number) => { const c = clamp(+(Math.round(v / step) * step).toFixed(digits), min, max); onInput(c); return c; };
@@ -27,12 +27,17 @@ export function Num({ value, onInput, onCommit, min = -Infinity, max = Infinity,
     <span class="k-num" title={title}>
       {label != null && <span class="k-label k-scrub" onPointerDown={scrub}>{label}</span>}
       <input class="k-input" style={{ width }} disabled={disabled} inputMode="decimal" value={text ?? show + unit}
-        onFocus={e => { setText(show); const t = e.currentTarget; requestAnimationFrame(() => t.select()); }}
+        onFocus={e => { setText(show); old.current = value; escaped.current = false; const t = e.currentTarget; requestAnimationFrame(() => { if (document.activeElement === t) t.select(); }); }}
         onInput={e => { const s = e.currentTarget.value; setText(s); const v = parseFloat(s); if (Number.isFinite(v)) onInput(clamp(v, min, max)); }}
-        onBlur={() => { setText(null); onCommit?.(clamp(value, min, max)); }}
+        onBlur={() => {
+          setText(null);
+          if (!escaped.current) onCommit?.(clamp(value, min, max)); else if (onCancel) onCancel(); else { onInput(old.current); onCommit?.(old.current); }
+        }}
         onKeyDown={e => {
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setText(String(set(value + (e.key === 'ArrowUp' ? 1 : -1) * step * (e.shiftKey ? 10 : 1)))); }
           else if (e.key === 'Enter') e.currentTarget.blur();
+          // In a dialog Esc cancels the whole thing.
+          else if (e.key === 'Escape' && !e.currentTarget.closest('[role=dialog]')) { escaped.current = true; e.currentTarget.blur(); }
         }} />
     </span>
   );
@@ -92,7 +97,7 @@ export function Dialog({ title, onOk, onCancel, okLabel = 'OK', okDisabled, chil
       // Tab goes round inside the dialog instead of wandering into the panels behind it.
       const all = [...ref.current!.querySelectorAll<HTMLElement>('input,select,textarea,button:not(.k-x),[tabindex="0"]')].filter(x => !(x as HTMLInputElement).disabled && x.offsetParent), i = all.indexOf(document.activeElement as HTMLElement);
       if (all.length && (i < 0 || (e.shiftKey ? i === 0 : i === all.length - 1))) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
-    } else if (e.key === 'Enter' && onOk && !okDisabled && !at.matches('textarea,button,select')) { e.preventDefault(); e.stopPropagation(); at.blur?.(); onOk(); }
+    } else if (e.key === 'Enter' && onOk && !okDisabled && !at.matches('textarea,select') && !at.closest('.k-dlg-side,.k-x')) { e.preventDefault(); e.stopPropagation(); at.blur?.(); onOk(); }
   };
   // Clicking the canvas takes focus off the dialog; its keys keep working for the topmost one.
   const live = useRef(keys);
@@ -103,10 +108,10 @@ export function Dialog({ title, onOk, onCancel, okLabel = 'OK', okDisabled, chil
     return () => document.removeEventListener('keydown', on);
   }, []);
   const drag = (e: TargetedPointerEvent<HTMLElement>) => {
-    const t = e.currentTarget, x = e.clientX - pos.x, y = e.clientY - pos.y;
+    const t = e.currentTarget, x = e.clientX - pos.x, y = e.clientY - pos.y, r = t.getBoundingClientRect(), left = r.left - pos.x, top = r.top - pos.y;
     if ((e.target as HTMLElement).closest('button')) return;
     t.setPointerCapture(e.pointerId);
-    t.onpointermove = m => setPos({ x: m.clientX - x, y: m.clientY - y });
+    t.onpointermove = m => setPos({ x: clamp(m.clientX - x, 80 - r.width - left, innerWidth - 80 - left), y: clamp(m.clientY - y, -top, innerHeight - r.height - top) });
     t.onpointerup = () => { t.onpointermove = t.onpointerup = null; };
   };
   return (

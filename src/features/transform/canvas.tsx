@@ -10,7 +10,7 @@ import { docRect, layerBounds, type RGB } from '../../core/model';
 import type { ResizeMethod } from '../../core/resample';
 import { Btn, Check, Dialog, Group, Num, Row, Sel, Swatch } from '../../ui/kit';
 import { applyCanvas, cropTo, hull, sizeProblem } from './doc';
-import { isBackground } from './layers';
+import { hasBackground } from '../layers/ops';
 
 /** Image Size, Canvas Size, Trim, Reveal All and whole-image rotation. */
 type Unit = 'px' | 'percent' | 'in' | 'cm' | 'mm';
@@ -66,7 +66,7 @@ function CanvasSize({ close }: DialogProps<void>) {
   const s = session.peek()!, d = s.committed.peek();
   const [w, setW] = useState(d.width), [h, setH] = useState(d.height), [unit, setUnit] = useState<Unit>('px'), [relative, setRelative] = useState(false), [anchor, setAnchor] = useState(4);
   const [fill, setFill] = useState<Fill>('bg'), [other, setOther] = useState<RGB>(GREY(255));
-  const colour = { fg: fg.peek(), bg: bg.peek(), white: GREY(255), black: GREY(0), gray: GREY(128), other }[fill], paper = !!d.layers[0] && isBackground(d.layers[0]);
+  const colour = { fg: fg.peek(), bg: bg.peek(), white: GREY(255), black: GREY(0), gray: GREY(128), other }[fill], paper = hasBackground(d);
   const W = round(w), H = round(h), bad = sizeProblem(W, H), k = (whole: number) => perUnit(unit, d.ppi, whole), off = (whole: number) => (relative ? whole : 0), step = unit === 'px' ? 1 : 0.01;
   const ok = () => {
     close();

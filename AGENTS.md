@@ -28,6 +28,9 @@ gitignored. No machine paths or personal data in tracked files.
 - **PSD-native settings**: effects, adjustments, text and vectors use ag-psd's own types.
 - **`src/app/commandTable.ts` is the single list** of commands, hotkeys and menus. Implement with
   `implement(id, ...)`. `tests/commands.test.ts` enforces it.
+- Panels and buttons that edit without a command call `ready()` (`app/tools.ts`) first: it applies a
+  transform, crop or text in progress. While a dialog is open, commands and panels are off; only the
+  view moves (`viewOnly` in `app/commands.ts`).
 - What an edit acts on (pixels / layer mask / quick mask) comes from `editTarget(session)`; respect the
   selection and transparency lock with `writeThrough` (`core/pixels.ts`).
 
@@ -35,4 +38,6 @@ gitignored. No machine paths or personal data in tracked files.
 
 - The CPU compositor (`core/composite.ts`) and the GL renderer must agree within 2/255; the CPU one must
   match Photoshop's own composite. Change both together.
+- On screen, layer styles are rendered in a worker (`render/styles.ts`): a layer keeps its last style until
+  the new one is ready (`renderer.settled()`). Export and merge call `effectPasses` and get them at once.
 - No em-dashes in UI text. Plain words. Don't use Adobe names or marks in the UI.

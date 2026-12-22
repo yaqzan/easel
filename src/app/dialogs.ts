@@ -4,8 +4,9 @@ import type { RGB } from '../core/model';
 
 /**
  * Dialogs are plain components rendered over the workspace. open() resolves with whatever the
- * dialog passes to close(); Esc and the X resolve null. While any dialog is open, hotkeys and
- * canvas tools are off (panning/zooming still works so previews can be inspected).
+ * dialog passes to close(); Esc and the X resolve null. While any dialog is open, commands, panels
+ * and canvas tools are off: the dialog works on the state it opened with. Panning and zooming still
+ * work so previews can be inspected.
  */
 export interface DialogProps<T> { close(result: T | null): void }
 interface Entry { key: number; C: ComponentType<DialogProps<never>>; close(v: unknown): void }

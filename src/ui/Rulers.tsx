@@ -1,5 +1,6 @@
 import { effect } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
+import { dialogs } from '../app/dialogs';
 import { session, showGuides } from '../app/state';
 import { dpr, stageSize, xform } from '../app/view';
 import { dragGuide, rulerOrigin, setOrigin, tickStep } from './guides';
@@ -44,7 +45,7 @@ function Ruler({ axis }: { axis: 'x' | 'y' }) {
   return (
     <canvas ref={ref} class={`ruler ruler-${axis}`} onPointerDown={e => {
       const s = session.peek(), el = e.currentTarget;
-      if (!s || e.button) return;
+      if (!s || e.button || dialogs.peek().length) return;
       const own = across !== e.altKey ? 'y' : 'x';
       showGuides.value = true;
       const d = dragGuide(s, own, s.committed.peek().guides[own].length), box = document.querySelector('.stage')!.getBoundingClientRect();

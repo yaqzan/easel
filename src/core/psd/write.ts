@@ -1,9 +1,11 @@
 import { getLayerMaskImageData, getLayerRealMaskImageData, writePsd, type ImageResources, type KeyDescriptorItem, type Layer as PsdLayer, type LayerMaskData, type LayerTextData, type PixelData, type PlacedLayer, type Psd } from 'ag-psd';
 import { compositeDoc } from '../composite';
+import { globalLight, lit } from '../effects/light';
 import { type Point, rectEq, type Rect, rectOfPoints, union } from '../geom';
 import { type BezierPath, docRect, type Doc, effectiveMask, hasPixels, type Layer, type LayerMask, type Shape, type ShapeLayer, walk } from '../model';
 import { TileImage } from '../tiles';
-import { hasChannel, liveOf, shiftOf, strokeOf, ZERO } from './shared';
+import { shiftOf } from './losses';
+import { hasChannel, liveOf, strokeOf, ZERO } from './shared';
 
 export interface PsdExportOptions {
   /** Large document format. Forced when a side is over 30000 px. */
@@ -100,7 +102,8 @@ function writeLayer(l: Layer, ctx: Ctx): PsdLayer {
     layerColor: l.label,
   };
   if (l.fill < 1 || raw?.fillOpacity !== undefined) out.fillOpacity = l.fill;
-  if (l.effects) out.effects = defined(l.effects); else { delete out.effects; delete out.effectsOpen; }
+  // Import pointed effects at the document's light; if that is all that changed, the file's own go back.
+  if (l.effects) out.effects = defined(raw?.effects && JSON.stringify(lit(raw.effects, globalLight(ctx.d))) === JSON.stringify(l.effects) ? raw.effects : l.effects); else { delete out.effects; delete out.effectsOpen; }
   if (ctx.bg) out.nameSource = 'bgnd'; else if (out.nameSource === 'bgnd') out.nameSource = 'layr';
 
   // How far things moved since import; null = the pixels were edited.
@@ -158,8 +161,9 @@ function writeMasks(out: PsdLayer, l: Layer, raw: PsdLayer | undefined, canvas: 
       if (!user && (vectorMaskDensity !== undefined || vectorMaskFeather !== undefined)) out.mask = { fromVectorData: true, vectorMaskDensity, vectorMaskFeather };
     }
   }
-  // The outline no longer matches its picture (it was scaled, say): keep the look as a pixel mask.
-  if (l.vectorMask?.enabled && !out.vectorMask) user = { image: effectiveMask(l)!, enabled: true, linked: true };
+  // The outline no longer matches its picture (it was scaled, say): keep the look as a pixel mask. See lossesIn.
+  const v = l.vectorMask;
+  if (v && !out.vectorMask && (v.enabled || !user)) user = { image: v.enabled ? effectiveMask(l)! : v.image, enabled: v.enabled, linked: true };
   if (!user) return;
   const flags = { disabled: !user.enabled, positionRelativeToLayer: !user.linked };
   const same = shiftOf(p?.mask, user.image), old = raw?.realMask ?? raw?.mask;

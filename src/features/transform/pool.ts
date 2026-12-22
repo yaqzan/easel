@@ -1,11 +1,11 @@
-import { boundsOfTransformed, inflate, integerTranslation, intersect, invert, isAffine, isEmpty, type Mat3, type Rect } from '../../core/geom';
-import { transformImage, type ResizeMethod } from '../../core/resample';
+import { apply, corners, inflate, integerTranslation, intersect, invert, isAffine, isEmpty, outset, rectOfPoints, type Mat3, type Rect } from '../../core/geom';
+import { localScale, sourceOf, transformImage, type ResizeMethod } from '../../core/resample';
 import { keyX, keyY, TILE, tileKey, TileImage, type Pixels } from '../../core/tiles';
 import type { Done, Task } from './worker';
 
 export interface Job { img: TileImage; m: Mat3; q: ResizeMethod; clip?: Rect }
 /** Below this many pixels a job runs here: copying to a worker would cost more than it saves. */
-const INLINE = 400_000, BAND = 1_500_000;
+const INLINE = 400_000, BAND = 1_500_000, BLOCK = 1024;
 
 let workers: Worker[] | null = null, next = 0, n = 0;
 const waiting = new Map<number, { ok(d: Done): void; fail(e: Error): void }>();
@@ -25,28 +25,35 @@ const send = (t: Omit<Task, 'id'>) => new Promise<Done>((ok, fail) => {
   w[next++ % w.length].postMessage({ ...t, id } satisfies Task);
 });
 
-/** Transform many images at once, spreading big ones over worker threads in horizontal bands. */
+/** Transform many images at once, spreading big ones over worker threads in pieces. */
 export const transformImages = (jobs: readonly Job[]): Promise<TileImage[]> => Promise.all(jobs.map(one));
 
 async function one({ img, m, q, clip }: Job): Promise<TileImage> {
   const b = img.bounds();
   if (!b || integerTranslation(m)) return transformImage(img, m, q, clip);
-  let out = boundsOfTransformed(m, b);
+  const affine = isAffine(m), unit = (v: number) => Math.abs(v) < 1e-6, [x0, y0, , x1, y1] = m.map(v => v / m[8]), straight = affine && ((unit(x1) && unit(y0)) || (unit(x0) && unit(y1)));
+  // An edge within rounding error of a whole pixel is on it, as the resampler has it; pieces must agree on where the result starts.
+  const snap = (v: number) => (Math.abs(v - Math.round(v)) < 1e-3 ? Math.round(v) : v);
+  let out = outset(rectOfPoints(corners(b).map(p => apply(m, p.x, p.y)).map(p => ({ x: snap(p.x), y: snap(p.y) }))));
   if (clip) out = intersect(out, clip);
   if (isEmpty(out)) return TileImage.empty(img.ch, img.fill);
-  const work = Math.max(out.w * out.h, isAffine(m) ? Math.min(b.w * b.h, 4 * out.w * out.h) : b.w * b.h), turns = isAffine(m) && [m[0], m[1], m[3], m[4]].every(v => Math.abs(v / m[8]) < 1e-6 || Math.abs(Math.abs(v / m[8]) - 1) < 1e-6);
-  if (work < INLINE || turns) return transformImage(img, m, q, clip);
-  const rows = Math.ceil(out.h / TILE), bands = Math.min(rows, Math.ceil(work / BAND)), step = Math.ceil(rows / bands) * TILE, back = isAffine(m) ? invert(m) : null;
+  const work = Math.max(out.w * out.h, affine ? Math.min(b.w * b.h, 4 * out.w * out.h) : b.w * b.h), turns = straight && [x0, y0, x1, y1].every(v => unit(v) || unit(Math.abs(v) - 1));
+  const back = invert(m);
+  if (work < INLINE || turns || !back) return transformImage(img, m, q, clip);
+  // Copying tiles to a worker blocks the page, so each piece should need few of them: bands across for resizing,
+  // but blocks once turned, where a band would need most of the image. Shrinking reads more per pixel, so smaller blocks.
+  const rows = Math.ceil(out.h / TILE), side = Math.max(1, Math.round(BLOCK / TILE / Math.max(1, Math.sqrt((b.w * b.h) / (out.w * out.h))))) * TILE;
+  const w = straight ? out.w : side, h = straight ? Math.ceil(rows / Math.min(rows, Math.ceil(work / BAND))) * TILE : side;
   const parts: Promise<Done>[] = [];
-  for (let y = 0; y < out.h; y += step) {
-    const band = { x: out.x, y: out.y + y, w: out.w, h: Math.min(step, out.h - y) };
-    let tiles = img.tiles as Map<number, Pixels>;
-    if (back) {
-      const px = Math.hypot(back[0] / back[8], back[3] / back[8]), py = Math.hypot(back[1] / back[8], back[4] / back[8]);
-      const from = inflate(boundsOfTransformed(back, band), Math.ceil(4 * Math.max(1, px, py)) + 4);
-      tiles = new Map([...tiles].filter(([k]) => !isEmpty(intersect(img.tileRect(k), from))));
-    }
-    if (tiles.size) parts.push(send({ ch: img.ch, fill: img.fill, ox: img.ox, oy: img.oy, tiles, bounds: b, m, q, clip: band }));
+  for (let y = 0; y < out.h; y += h) for (let x = 0; x < out.w; x += w) {
+    const piece = { x: out.x + x, y: out.y + y, w: Math.min(w, out.w - x), h: Math.min(h, out.h - y) }, from = sourceOf(m, piece);
+    // How far a filter reaches, in source pixels: further where the result is smaller.
+    const reach = Math.ceil(4 * Math.max(1, ...corners(piece).map(p => localScale(back, p)).flatMap(s => [s.x, s.y]).filter(Number.isFinite))) + 4;
+    const lands = (r: Rect) => { const to = sourceOf(back, r); return !to || !isEmpty(intersect(to, piece)); };
+    const tiles = new Map([...img.tiles as Map<number, Pixels>].filter(([k]) => { const r = inflate(img.tileRect(k), reach); return (!from || !isEmpty(intersect(r, from))) && lands(r); }));
+    if (!tiles.size) continue;
+    parts.push(send({ ch: img.ch, fill: img.fill, ox: img.ox, oy: img.oy, tiles, bounds: b, m, q, clip: piece }));
+    await new Promise(r => setTimeout(r));
   }
   const tiles = new Map<number, Pixels>();
   for (const d of await Promise.all(parts)) {

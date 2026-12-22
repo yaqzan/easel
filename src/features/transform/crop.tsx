@@ -44,7 +44,7 @@ function current(s: Session): State {
 function set(s: Session, box: Box): void {
   const st = current(s);
   state.value = { ...st, box, touched: true };
-  modal.value ??= { name: 'crop', commit: () => void commit(), cancel: reset, undo, Options };
+  modal.value ??= { name: 'crop', commit, cancel: reset, undo, autoCommit: true, Options };
   redrawOverlay();
 }
 const mark = (s: Session) => { const st = current(s); st.undo.push(st.touched ? st.box : null); };
@@ -174,6 +174,8 @@ registerTool({
     dragTo(e, s);
     drag = null;
     if (d?.moved && d.g.on === 'level') level(s, d.from, e);
+    // A click outside the box applies it.
+    if (d && !d.moved && d.g.on === 'rotate' && state.peek()?.touched) void commit();
     redrawOverlay();
   },
   cancel() { if (drag?.moved && drag.g.on !== 'level') undo(); drag = null; },
@@ -253,7 +255,7 @@ const corner = signal<{ s: Session; doc: Doc; q: Point[] } | null>(null);
 let pull: { i: number; q: Point[]; from: ToolEvent } | null = null, pcursor = 'crosshair';
 const showGrid = signal(true);
 const pstate = (s: Session) => { const c = corner.peek(); return c && c.s === s && c.doc === s.committed.peek() ? c : null; };
-const setQuad = (s: Session, q: Point[]) => { corner.value = { s, doc: s.committed.peek(), q }; modal.value ??= { name: 'perspective-crop', commit: () => void straightenQuad(), cancel: clearQuad, Options: QuadOptions }; redrawOverlay(); };
+const setQuad = (s: Session, q: Point[]) => { corner.value = { s, doc: s.committed.peek(), q }; modal.value ??= { name: 'perspective-crop', commit: straightenQuad, cancel: clearQuad, autoCommit: true, Options: QuadOptions }; redrawOverlay(); };
 function clearQuad(): void { corner.value = null; pull = null; if (modal.peek()?.name === 'perspective-crop') modal.value = null; redrawOverlay(); }
 const convex = (q: readonly Point[]) => { const k = q.map((a, i) => { const b = q[(i + 1) % 4], c = q[(i + 2) % 4]; return (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x); }); return k.every(v => v > 1) || k.every(v => v < -1); };
 async function straightenQuad(): Promise<void> {

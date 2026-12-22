@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { getLayerImageData, readPsd, type Layer as PsdLayer } from 'ag-psd';
 import { expect, test } from 'vitest';
-import { adjustLayer, type Doc, groupLayer, layerBase, newDoc, rasterLayer, setImage, type TextLayer, walk } from '../src/core/model';
+import { adjustLayer, type Doc, groupLayer, layerBase, newDoc, type RasterLayer, rasterLayer, setImage, type TextLayer, walk } from '../src/core/model';
 import { docFromPsd, psdFromDoc } from '../src/core/psd';
+import { lossesIn } from '../src/core/psd/losses';
 import { TileImage } from '../src/core/tiles';
 
 /**
@@ -98,4 +99,24 @@ test('a stale text or outline never overrides pixels that moved or changed', () 
   const back = docFromPsd(psdFromDoc(painted)).doc.layers.at(-1)!;
   expect(back.kind).toBe('raster');
   expect('image' in back && [0, 1, 2, 3].map(c => back.image.at(25, 35, c))).toEqual([1, 2, 3, 255]);
+});
+
+test('whatever a save would drop is reported before it is dropped', () => {
+  const uid = '20953ddb-9391-11ec-b4f1-c15674f50bc4', box = [10, 10, 60, 10, 60, 50, 10, 50];
+  const raw: PsdLayer = { name: 'Smart', placedLayer: { id: uid, placed: uid, type: 'raster', transform: box, width: 50, height: 40, resolution: { units: 'Density', value: 72 } } };
+  const image = noisy(50, 40, 10, 10), smart = { ...rasterLayer('Smart', image), psd: { raw, image, smartObject: true } };
+  const { doc } = docFromPsd(psdFromDoc({ ...synthetic(), layers: [smart] })), id = doc.layers[0].id, px = (doc.layers[0] as RasterLayer).image;
+  const kept = (d: Doc) => !!read(psdFromDoc(d)).children![0].placedLayer;
+  const moved = setImage(doc, id, px.translate(3, 4)), painted = setImage(doc, id, px.write({ x: 20, y: 20, w: 1, h: 1 }, [1, 2, 3, 255]));
+  expect([kept(doc), lossesIn(doc).size]).toEqual([true, 0]);
+  expect([kept(moved), lossesIn(moved).size]).toEqual([true, 0]);
+  expect([kept(painted), [...lossesIn(painted).values()]]).toEqual([false, ['the smart object in "Smart" (it becomes a plain layer)']]);
+});
+
+test("effects follow the file's shared light, and the file's own numbers are written back", () => {
+  const size = { units: 'Pixels' as const, value: 9 }, shadow = (angle: number, useGlobalLight: boolean) => ({ enabled: true, present: true, showInDialog: true, size, distance: size, angle, useGlobalLight, opacity: 0.6, color: { r: 0, g: 0, b: 0 }, blendMode: 'multiply' as const });
+  const l = { ...rasterLayer('Lit', noisy(20, 20, 5, 5)), effects: { dropShadow: [shadow(30, true), shadow(45, false)] } };
+  const { doc } = docFromPsd(psdFromDoc({ ...synthetic(), layers: [l], psd: { imageResources: { globalAngle: 90, globalAltitude: 30 } } }));
+  expect(doc.layers[0].effects!.dropShadow!.map(s => s.angle)).toEqual([90, 45]);
+  expect(read(psdFromDoc(doc)).children![0].effects!.dropShadow!.map(s => s.angle)).toEqual([30, 45]);
 });

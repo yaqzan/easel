@@ -1,13 +1,15 @@
 import { batch, effect } from '@preact/signals';
 import type { Session } from '../../app/session';
 import { notify, session, withBusy } from '../../app/state';
+import { modal, type Modal } from '../../app/tools';
 import { apply, corners, integerTranslation, invert, isAffine, translation, type Mat3, type Rect } from '../../core/geom';
 import { docRect, hasPixels, walk, type Doc, type Layer, type RGB } from '../../core/model';
 import type { ResizeMethod } from '../../core/resample';
 import { TileImage } from '../../core/tiles';
 import { renderFill, transformPaths } from '../../core/vector';
 import { pasteOver } from './float';
-import { isBackground, transformLayers } from './layers';
+import { hasBackground } from '../layers/ops';
+import { transformLayers } from './layers';
 import { transformImages } from './pool';
 
 export interface CanvasOptions {
@@ -40,7 +42,7 @@ export async function transformDoc(d: Doc, m: Mat3, width: number, height: numbe
   ]);
   let layers = (o.crop ? moved.map(cropped) : moved).map(l => refill(l, canvas));
   const base = layers[0];
-  if (o.extend && base && isBackground(base) && hasPixels(base)) layers = [{ ...base, image: pasteOver(TileImage.solid(canvas, [o.extend.r, o.extend.g, o.extend.b, 255]), base.image.crop(canvas)) }, ...layers.slice(1)];
+  if (o.extend && hasBackground(d) && hasPixels(base)) layers = [{ ...base, image: pasteOver(TileImage.solid(canvas, [o.extend.r, o.extend.g, o.extend.b, 255]), base.image.crop(canvas)) }, ...layers.slice(1)];
   const selection = sel?.[0].crop(canvas);
   return { ...d, width, height, layers, ppi: o.ppi ?? d.ppi, selection: selection?.bounds() ? selection : null, guides: guides(d, m), path: d.path && transformPaths(d.path, m) };
 }
@@ -59,14 +61,30 @@ function guides(d: Doc, m: Mat3): Doc['guides'] {
   return { x: [], y: [] };
 }
 
+/** Slow work that ends in an edit: commands, clicks and keys wait until it is done, or they would act on what it is about to replace. */
+export async function alone<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  const mine: Modal = { name, commit() {}, cancel() {}, Options: modal.peek()?.Options }, stop = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); }, types = ['pointerdown', 'click', 'dblclick', 'keydown'];
+  modal.value = mine;
+  for (const t of types) addEventListener(t, stop, true);
+  try { return await fn(); } finally {
+    for (const t of types) removeEventListener(t, stop, true);
+    if (modal.peek() === mine) modal.value = null;
+  }
+}
+
 /** Run a whole-image operation and record it, keeping the same part of the picture in view. */
 export async function applyCanvas(s: Session, label: string, m: Mat3, w: number, h: number, o: CanvasOptions = {}): Promise<void> {
-  const d = s.committed.peek(), bad = sizeProblem(w, h);
+  const bad = sizeProblem(w, h), at = s.index.peek();
   if (bad) { notify(bad); return; }
-  const work = () => transformDoc(d, m, w, h, o), doc = await (integerTranslation(m) && !o.crop ? work() : withBusy(label, work));
-  if (s.committed.peek() !== d) return;
-  batch(() => { s.commit(label, doc); follow(s, m); });
-  steps.set(s.history.peek()[s.index.peek()].id, m);
+  await alone(label, async () => {
+    let d: Doc, doc: Doc;
+    const work = async () => { d = s.committed.peek(); doc = await transformDoc(d, m, w, h, o); };
+    // The click that applied a crop can also have picked a layer or changed something: then work from that.
+    do await (integerTranslation(m) && !o.crop ? work() : withBusy(label, work)); while (s.committed.peek() !== d! && s.index.peek() >= at);
+    if (s.index.peek() < at) { notify(`${label} was dropped, because you went back to an earlier state.`); return; }
+    batch(() => { s.commit(label, doc); follow(s, m); });
+    steps.set(s.history.peek()[s.index.peek()].id, m);
+  });
 }
 const follow = (s: Session, m: Mat3) => { const v = s.view.peek(), p = apply(m, v.cx, v.cy); s.view.value = { ...v, cx: p.x, cy: p.y }; };
 /** Undoing a crop or resize must not leave the view looking at empty space: history step id -> how it moved the canvas. */

@@ -4,7 +4,7 @@ import { defaultGrayRow, defaultRange, HUE_RANGES, type HueRange, identityRow, S
 import { psdColor, toHex } from '../../core/color';
 import { clamp } from '../../core/geom';
 import { Btn, Check, Num, Sel, Slider, Swatch, type Option } from '../../ui/kit';
-import { GradientEditor } from './gradients';
+import { GradientEditor } from '../effects/GradientEditor';
 import { Histogram } from './histogram';
 import { type EditorProps, Handles, Presets } from './parts';
 
@@ -193,7 +193,7 @@ export function ThresholdEditor({ adj, set, commit, hist }: EditorProps<Threshol
 }
 
 export const GradientMapEditor = ({ adj, set, commit }: EditorProps<GradientMapAdjustment>) => <>
-  <GradientEditor value={adj} reverse={adj.reverse} set={({ name, colorStops, opacityStops }) => set({ name, colorStops, opacityStops, gradientType: 'solid' })} commit={commit} />
+  {!!adj.colorStops?.length && <GradientEditor value={{ type: 'solid', name: adj.name ?? 'Custom', colorStops: adj.colorStops, opacityStops: adj.opacityStops ?? [] }} onInput={({ name, colorStops, opacityStops }) => set({ name, colorStops, opacityStops, gradientType: 'solid' })} onCommit={commit} />}
   <div class="k-row adj-spread">
     <Check checked={!!adj.reverse} onChange={reverse => { set({ reverse }); commit(); }}>Reverse</Check>
     {adj.gradientType === 'noise' && <Btn title="Noise gradients are kept in the file but not drawn" onClick={() => { set({ gradientType: 'solid', colorStops: [{ color: { r: 0, g: 0, b: 0 }, location: 0, midpoint: 0.5 }, { color: { r: 255, g: 255, b: 255 }, location: 1, midpoint: 0.5 }] }); commit(); }}>Replace noise gradient</Btn>}

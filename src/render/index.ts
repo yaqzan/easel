@@ -1,7 +1,9 @@
 import { signal } from '@preact/signals';
 import type { Mat3 } from '../core/geom';
+import { docRect } from '../core/model';
 import type { Renderer } from './types';
 import { Software } from './software';
+import { Styles } from './styles';
 import { Engine } from './webgl';
 
 /** Free-transform preview matrices by layer id; set by the transform tool, read by the stage. */
@@ -23,9 +25,13 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: { software?: boo
   engine = start();
   const plain = gl ? document.createElement('canvas') : canvas;
 
-  const render: Renderer['render'] = (doc, view, extras) => {
-    last = [doc, view, extras];
+  let queued = 0;
+  const styles = new Styles(() => { queued ||= requestAnimationFrame(() => { queued = 0; if (last) render(...last); }); });
+
+  const render: Renderer['render'] = (d, view, extras) => {
+    last = [d, view, extras];
     if (gl?.isContextLost()) return;
+    const layers = styles.resolve(d.layers, docRect(d)), doc = layers === d.layers ? d : { ...d, layers };
     usedGPU = !!engine && Math.max(doc.width, doc.height) <= Math.min(engine.maxSize, opts.maxSize ?? Infinity);
     if (usedGPU) { soft = null; engine!.render(doc, view, extras); return; }
     if (plain !== canvas) { plain.width = canvas.width; plain.height = canvas.height; }
@@ -39,8 +45,10 @@ export function createRenderer(canvas: HTMLCanvasElement, opts: { software?: boo
   return {
     render,
     readComposite: () => (usedGPU ? engine!.read() : null),
+    settled: () => styles.settled(),
     get stats() { return usedGPU && engine ? engine.stats : null; },
     dispose() {
+      cancelAnimationFrame(queued); styles.dispose();
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', restored);
       engine?.dispose();

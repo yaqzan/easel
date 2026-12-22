@@ -2,15 +2,14 @@ import type { EffectSolidGradient } from 'ag-psd';
 import icon from 'lucide-static/icons/blend.svg?raw';
 import bucketIcon from 'lucide-static/icons/paint-bucket.svg?raw';
 import eraserIcon from 'lucide-static/icons/wand-sparkles.svg?raw';
-import { computed } from '@preact/signals';
+import { batch, computed } from '@preact/signals';
 import type { Session } from '../../app/session';
 import { bg, currentGradient, fg, gradient, notify, persisted, withBusy } from '../../app/state';
-import { editTarget } from '../../app/target';
 import { registerTool, type ToolEvent } from '../../app/tools';
 import { shadeRegion } from '../../core/brush';
 import type { Point } from '../../core/geom';
 import { gradientRamp, paintGradient, solidGradient } from '../../core/gradient';
-import { docRect, type BlendMode } from '../../core/model';
+import { docRect, type BlendMode, type Doc } from '../../core/model';
 import { erase, paint } from '../../core/paint/shaders';
 import { magicWand } from '../../core/selection/flood';
 import { TILE, type Pixels } from '../../core/tiles';
@@ -18,7 +17,8 @@ import { Btn, Check, Num, Sel, type Option } from '../../ui/kit';
 import { gradientCss, gradientPresets, openGradientEditor } from '../effects/GradientEditor';
 import { below, MODE_OPTIONS, openPopup, Pct, SAMPLE_OPTIONS } from './BrushUI';
 import { twoTone } from './cursor';
-import { editable, sampler } from './sample';
+import { endPreview, previewGradient } from './gradientPreview';
+import { editable, paintTarget, sampler } from './sample';
 import { digitOf, digitPercent, type SampleFrom } from './settings';
 
 /** Gradient, Paint Bucket and Magic Eraser: tools that fill an area in one go. */
@@ -60,14 +60,27 @@ const aim = (e: ToolEvent): Point => {
   const d = Math.hypot(e.x - a.x, e.y - a.y), t = Math.round(Math.atan2(e.y - a.y, e.x - a.x) / (Math.PI / 4)) * (Math.PI / 4);
   return { x: a.x + d * Math.cos(t), y: a.y + d * Math.sin(t) };
 };
-function drawGradient(s: Session, a: Point, b: Point) {
-  const doc = s.committed.peek(), t = editTarget(s, doc), o = grad.peek();
-  if (typeof t === 'string') { notify(t); return; }
-  const ramp = gradientRamp(active.peek(), 4096, o.reverse);
+const look = () => {
+  const o = grad.peek(), ramp = gradientRamp(active.peek(), 4096, o.reverse);
   if (!o.transparency) for (let i = 3; i < ramp.length; i += 4) ramp[i] = 255;
-  const src = (tr: { x: number; y: number; w: number; h: number }) => paintGradient(tr, o.style, a, b, ramp, o.dither);
-  s.commit('Gradient', t.put(doc, shadeRegion(t.image, editable(doc, t.image), t.selection, null, paint(src, { mode: o.mode, opacity: o.opacity / 100, lockAlpha: t.lockAlpha }))));
+  return { ...o, ramp, opacity: o.opacity / 100 };
+};
+/** The document with the gradient drawn; a sentence when it can't be. */
+function drawn(s: Session, a: Point, b: Point): Doc | string {
+  const doc = s.committed.peek(), t = paintTarget(s, doc), o = look();
+  if (typeof t === 'string') return t;
+  const src = (tr: { x: number; y: number; w: number; h: number }) => paintGradient(tr, o.style, a, b, o.ramp, o.dither);
+  return t.put(doc, shadeRegion(t.image, editable(doc, t.image), t.selection, null, paint(src, { mode: o.mode, opacity: o.opacity, lockAlpha: t.lockAlpha })));
 }
+let resting = 0;
+function follow(s: Session): void {
+  const { a, b } = line!, d = s.committed.peek(), t = paintTarget(s, d);
+  clearTimeout(resting);
+  if (typeof t === 'string' || Math.hypot(b.x - a.x, b.y - a.y) < 1 || previewGradient(s, d, t, a, b, look())) return;
+  // The rest is drawn in full: at once on small canvases, else when the pointer pauses.
+  resting = window.setTimeout(() => { const x = line && drawn(s, line.a, line.b); if (x && typeof x !== 'string') s.preview(x); }, d.width * d.height < 1.5e6 ? 0 : 150);
+}
+function drop(s: Session): void { if (!line) return; line = null; clearTimeout(resting); endPreview(s); }
 
 // ---- bucket and magic eraser ------------------------------------------------------------------------
 interface FillOptions { tolerance: number; contiguous: boolean; antialias: boolean; sample: SampleFrom; opacity: number; mode: BlendMode; use: 'fg' | 'bg' }
@@ -75,7 +88,7 @@ const area: FillOptions = { tolerance: 32, contiguous: true, antialias: true, sa
 const bucket = persisted('bucket', area), magic = persisted('magicEraser', area);
 
 function fillAt(s: Session, e: ToolEvent, o: FillOptions, erasing: boolean) {
-  const doc = s.committed.peek(), t = editTarget(s, doc), { width, height } = doc, x = Math.floor(e.x), y = Math.floor(e.y);
+  const doc = s.committed.peek(), t = paintTarget(s, doc), { width, height } = doc, x = Math.floor(e.x), y = Math.floor(e.y);
   if (typeof t === 'string') { notify(t); return; }
   if (x < 0 || y < 0 || x >= width || y >= height) { notify('Click inside the canvas.'); return; }
   if (t.selection && !t.selection.at(x, y)) { notify('Click inside the selection.'); return; }
@@ -107,25 +120,26 @@ const fillOptions = (sig: typeof bucket, erasing: boolean) => function FillOptio
 };
 
 const opacityKey = (e: KeyboardEvent, set: (v: number) => void) => { const d = digitOf(e); if (d === null || e.shiftKey) return false; set(digitPercent(d, 'fill', e.timeStamp)); return true; };
-const blocked = (s: Session) => (typeof editTarget(s) === 'string' ? 'not-allowed' : 'crosshair');
+const blocked = (s: Session) => (typeof paintTarget(s) === 'string' ? 'not-allowed' : 'crosshair');
 
 export function registerFillTools() {
   registerTool({
     id: 'gradient', name: 'Gradient Tool', icon, group: 'gradient', Options: GradientOptions, cursor: blocked,
     down(e, s) {
       if (e.button !== 0) { if (e.button === 2) openPopup(e.raw.clientX, e.raw.clientY, Presets); return; }
-      const t = editTarget(s);
+      const t = paintTarget(s);
       if (typeof t === 'string') notify(t); else line = { a: { x: e.x, y: e.y }, b: { x: e.x, y: e.y } };
     },
-    move(e) { if (line) line.b = aim(e); },
+    move(e, s) { if (line) { line.b = aim(e); follow(s); } },
     up(e, s) {
       if (!line) return;
-      const { a } = line, b = aim(e); line = null;
-      if (Math.hypot(b.x - a.x, b.y - a.y) < 1) { notify('Drag across the canvas to draw a gradient.'); return; }
-      void withBusy('Gradient', () => drawGradient(s, a, b));
+      const { a } = line, b = aim(e);
+      if (Math.hypot(b.x - a.x, b.y - a.y) < 1) { drop(s); notify('Drag across the canvas to draw a gradient.'); return; }
+      line = null; clearTimeout(resting);
+      void withBusy('Gradient', () => { const x = drawn(s, a, b); batch(() => { endPreview(s); if (typeof x === 'string') notify(x); else s.commit('Gradient', x); }); });
     },
-    cancel() { line = null; }, deactivate() { line = null; },
-    key(e) { if (line) { if (e.key === 'Escape') line = null; return e.key !== 'Shift'; } return opacityKey(e, opacity => setGrad({ opacity })); },
+    cancel: drop, deactivate: drop,
+    key(e, s) { if (line) { if (e.key === 'Escape') drop(s); return e.key !== 'Shift'; } return opacityKey(e, opacity => setGrad({ opacity })); },
     overlay(g, v) {
       if (!line) return;
       const p = v.toScreen(line.a.x, line.a.y), q = v.toScreen(line.b.x, line.b.y);

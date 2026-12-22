@@ -42,7 +42,7 @@ export function useMenuKeys(depth: number, fn: ((e: KeyboardEvent) => boolean) |
   }, [on]);
 }
 
-export function MenuList({ items, x, y, onClose, parent, first, depth = 1 }: { items: Entries; x: number; y: number; onClose(): void; /** Rect of the row this submenu hangs from. */ parent?: DOMRect; /** Highlight the first row (opened by keyboard). */ first?: boolean; depth?: number }) {
+export function MenuList({ items, x, y, onClose, onEnter, parent, first, depth = 1 }: { items: Entries; x: number; y: number; onClose(): void; onEnter?(): void; /** Rect of the row this submenu hangs from. */ parent?: DOMRect; /** Highlight the first row (opened by keyboard). */ first?: boolean; depth?: number }) {
   const ref = useRef<HTMLDivElement>(null), timer = useRef(0);
   const usable = (i: number) => !!items[i] && !items[i]!.disabled;
   const next = (from: number, dir: number) => { for (let k = 1; k <= items.length; k++) { const i = (from + dir * k + items.length * k) % items.length; if (usable(i)) return i; } return -1; };
@@ -74,10 +74,10 @@ export function MenuList({ items, x, y, onClose, parent, first, depth = 1 }: { i
   const row = (i: number) => ref.current!.children[i].getBoundingClientRect();
   return (
     <>
-      <div class="menu" role="menu" ref={ref} style={{ left: pos.x, top: pos.y }} onContextMenu={e => e.preventDefault()}>
+      <div class="menu" role="menu" ref={ref} style={{ left: pos.x, top: pos.y }} onPointerEnter={onEnter} onContextMenu={e => e.preventDefault()}>
         {items.map((it, i) => (it === null ? <hr key={i} /> : (
           <div key={i} role="menuitem" aria-disabled={it.disabled} class={`menu-item${sel === i ? ' sel' : ''}${it.disabled ? ' off' : ''}`}
-            onPointerEnter={() => { setSel(i); clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(it.sub && !it.disabled ? { i, key: false } : null), open ? 160 : 60) as unknown as number; }}
+            onPointerEnter={() => { setSel(i); clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(it.sub && !it.disabled ? { i, key: false } : null), open ? 300 : 60) as unknown as number; }}
             onClick={() => go(i)}>
             <span class="menu-tick">{it.checked ? '\u2713' : ''}</span>
             {it.icon && <Icon svg={it.icon} />}{it.dot != null && <i class="menu-dot" style={{ background: it.dot }} />}
@@ -85,13 +85,15 @@ export function MenuList({ items, x, y, onClose, parent, first, depth = 1 }: { i
           </div>
         )))}
       </div>
-      {open && items[open.i]?.sub && <Sub key={open.i} items={items[open.i]!.sub!()} rect={row(open.i)} first={open.key} depth={depth + 1} onClose={onClose} onBack={() => setOpen(null)} />}
+      {open && items[open.i]?.sub && <Sub key={open.i} items={items[open.i]!.sub!()} rect={row(open.i)} first={open.key} depth={depth + 1} onClose={onClose} onBack={() => setOpen(null)}
+        // The way there may cross other rows; arriving settles it.
+        onEnter={() => { clearTimeout(timer.current); setSel(open.i); }} />}
     </>
   );
 }
-function Sub({ items, rect, first, depth, onClose, onBack }: { depth: number; items: Entries; rect: DOMRect; first: boolean; onClose(): void; onBack(): void }) {
+function Sub({ items, rect, first, depth, onClose, onEnter, onBack }: { depth: number; onEnter(): void; items: Entries; rect: DOMRect; first: boolean; onClose(): void; onBack(): void }) {
   useMenuKeys(depth, e => { if (e.key !== 'ArrowLeft') return false; onBack(); return true; });
-  return <MenuList items={items} x={rect.right - 2} y={rect.top - 5} parent={rect} first={first} depth={depth + 1} onClose={onClose} />;
+  return <MenuList items={items} x={rect.right - 2} y={rect.top - 5} parent={rect} first={first} depth={depth + 1} onClose={onClose} onEnter={onEnter} />;
 }
 export function Popup() {
   const p = popup.value;

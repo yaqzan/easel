@@ -1,8 +1,8 @@
-import { busy } from '../../app/state';
+import { busy, notify } from '../../app/state';
 import type { Doc } from '../../core/model';
 import { newId, walk } from '../../core/model';
 import { TileImage } from '../../core/tiles';
-import { type Jobs, type OpenedImage, type OpenedPsd, revive } from './protocol';
+import { type Jobs, type OpenedPsd, revive } from './protocol';
 
 /** Page side of the file worker. */
 let worker: Worker | null = null, n = 0;
@@ -41,13 +41,18 @@ export async function openPsd(buf: ArrayBuffer, name: string): Promise<OpenedPsd
   walk(r.doc.layers, l => { const id = newId(); ids.set(l.id, id); (l as { id: number }).id = id; });
   return { ...r, doc: { ...r.doc, active: r.doc.active.map(a => ids.get(a)!) } };
 }
-export const fixImage = (r: OpenedImage): OpenedImage => { Object.setPrototypeOf(r.image, TileImage.prototype); return r; };
+export const fixImage = <T extends { image: TileImage }>(r: T): T => { Object.setPrototypeOf(r.image, TileImage.prototype); return r; };
 /** Only what saving needs: undo history and the selection stay here. */
 export const lean = (d: Doc): Doc => ({ ...d, selection: null });
 
+/** False, and says so, while something else is running. Ask before showing a file picker. */
+export function free(result = "that wasn't done"): boolean {
+  if (busy.peek()) notify(`Easel is still busy, so ${result}. Try again when it finishes.`, 'error');
+  return !busy.peek();
+}
 /** One file job at a time, with the busy label up. Returns undefined if something else is running. */
 export async function job<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
-  if (busy.peek()) return undefined;
+  if (!free()) return undefined;
   busy.value = label;
   try { return await fn(); } finally { busy.value = null; }
 }

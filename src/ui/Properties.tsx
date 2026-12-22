@@ -14,10 +14,10 @@ import { isEnabled, run } from '../app/commands';
 import { TABLE, type CommandId } from '../app/commandTable';
 import type { Session } from '../app/session';
 import { notify, persisted, session, withBusy } from '../app/state';
+import { ready } from '../app/tools';
 import { scaling, translation, union, type Rect } from '../core/geom';
-import { activeLayer, activeLayers, layerBounds, updateLayer, type Doc, type Layer } from '../core/model';
+import { activeLayer, activeLayers, findLayer, layerBounds, updateLayer, type Doc, type Layer } from '../core/model';
 import { AdjustmentProperties, FillProperties } from '../features/adjust';
-import { ready } from '../features/layers/act';
 import { ADJUST_ORDER } from '../features/layers/icons';
 import { invertMask } from '../features/layers/merge';
 import { loadSelectionFromMask } from '../features/select';
@@ -101,7 +101,8 @@ const KIND: Record<Layer['kind'], string> = { raster: 'Pixel Layer', text: 'Text
 export function PropertiesPanel() {
   const s = session.value;
   if (!s) return <p class="dim">Open an image to see its properties.</p>;
-  const live = s.doc.value, d = moving.value ? live : s.committed.value, l = activeLayer(d);
+  const live = s.doc.value, on = activeLayer(live), typing = on?.kind === 'text' && !findLayer(s.committed.value, on.id);
+  const d = moving.value || typing ? live : s.committed.value, l = activeLayer(d);
   if (!l) return (
     <>
       <Head>Document</Head>
@@ -113,7 +114,7 @@ export function PropertiesPanel() {
   if (s.editMask.value && l.mask) return <MaskBody key={l.id} s={s} l={l} />;
   if (l.kind === 'adjustment') return <AdjustmentProperties layerId={l.id} />;
   if (l.kind === 'fill') return <FillProperties layerId={l.id} />;
-  if (l.kind === 'text') return <><TextProperties layerId={l.id} /><div class="prop-title">Position and size</div><Box key={l.id} s={s} d={d} /></>;
+  if (l.kind === 'text') return <><TextProperties layerId={l.id} />{!typing && <><div class="prop-title">Position and size</div><Box key={l.id} s={s} d={d} /></>}</>;
   if (l.kind === 'shape') return <><ShapeProperties layerId={l.id} /><Align /></>;
   return <><Head note={l.psd?.smartObject ? 'Smart object, shown as pixels' : undefined}>{KIND[l.kind]}</Head><Box key={l.id} s={s} d={d} /><Align /></>;
 }

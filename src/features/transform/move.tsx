@@ -16,11 +16,13 @@ import { xform } from '../../app/view';
 import { corners, translation, type Rect } from '../../core/geom';
 import { activeLayer, activeLayers, cloneLayer, rasterLayer, setImage, walk, type Doc, type Layer, type RasterLayer } from '../../core/model';
 import { Btn, Check, Sel } from '../../ui/kit';
+import { openMenu } from '../../ui/Menu';
+import { isBackground } from '../layers/ops';
 import { constrain45, handle, outline, pill } from './draw';
 import { floatDoc, lift, moveMaskPixels, pasteOver, remember, visibleIn, type Float } from './float';
 import { beginFrom, handleCursor } from './free';
-import { isBackground, join, lockReason, replaceLayers, setMask, transformBounds, transformLayer } from './layers';
-import { pickLayer } from './pick';
+import { join, lockReason, replaceLayers, setMask, transformBounds, transformLayer } from './layers';
+import { layersAt, pickLayer } from './pick';
 import { drawHits, snapMove, targets, type Hit, type Targets } from './snap';
 
 const autoSelect = persisted('move.auto', false), pickKind = persisted<'layer' | 'group'>('move.pick', 'layer'), controls = persisted('move.controls', false);
@@ -66,7 +68,7 @@ function load(s: Session, copy: boolean): Load | string {
   }
   if (sel && ls.length === 1 && l.kind === 'raster') {
     if (!l.visible) return `"${l.name}" is hidden.`;
-    if (l.lockPixels || (l.lockPosition && !isBackground(l))) return `"${l.name}" is locked.`;
+    if (l.lockPixels || (l.lockPosition && !isBackground(d, l))) return `"${l.name}" is locked.`;
     if (!visibleIn(l.image, sel)) return 'The selected area is empty on this layer.';
     const f = lift(d, l, copy);
     if (!f.image.bounds()) return 'The selected area is empty on this layer.';
@@ -75,7 +77,7 @@ function load(s: Session, copy: boolean): Load | string {
   const why = lockReason(d, ls);
   if (why && !copy) return why;
   const from = copy ? duplicate(d, ls) : { d, layers: ls };
-  const free = copy ? from.layers.map(x => ({ ...x, lockPosition: false, lockAlpha: x.lockAlpha && !isBackground(x) }) as Layer) : from.layers;
+  const free = copy ? from.layers.map((x, i) => ({ ...x, lockPosition: false, lockAlpha: x.lockAlpha && !isBackground(d, ls[i]) }) as Layer) : from.layers;
   return { label: copy ? 'Duplicate Layer' : 'Move', box: free.reduce<Rect | null>((r, x) => join(r, transformBounds(x)), null), skip: copy ? new Set(free.map(x => x.id)) : skip, at: (x, y) => replaceLayers(from.d, free.map(n => transformLayer(n, translation(x, y)))) };
 }
 function moveFloat(d: Doc, l: RasterLayer, f: Float): Load {
@@ -135,7 +137,13 @@ let cursor: string | null = null, burst = { at: 0, n: 0 };
 registerTool({
   id: 'move', name: 'Move Tool', group: 'move', icon: moveIcon, Options, cursor: () => cursor ?? 'move',
   down(e, s) {
-    if (e.button || modal.peek()) return;
+    if (modal.peek()) return;
+    if (e.button) {
+      // Every layer under the pointer, to reach one that others cover.
+      const { active } = s.committed.peek(), under = layersAt(s.committed.peek(), e.x, e.y);
+      if (under.length) openMenu(under.map(l => ({ label: l.name, checked: active.includes(l.id), run: () => s.setActive([l.id]) })), { x: e.raw.clientX, y: e.raw.clientY });
+      return;
+    }
     if (box(s) && (forward = beginFrom(e, s))) return;
     const d = s.committed.peek();
     // Ctrl flips auto-select, unless Ctrl is what brought the move tool up in the first place.

@@ -81,8 +81,9 @@ async function run({ count, seed }) {
   canvas.width = canvas.height = 64;
   const r = createRenderer(canvas), view = { zoom: 0.3, cx: W / 2, cy: H / 2, rot: 0 };
   const res = { stacks: 0, edits: 0, adjustments: tables.length + formulas.length, modes: {}, worst: { error: -1, what: '', detail: null } };
-  const check = (doc, what) => {
+  const check = async (doc, what) => {
     r.render(doc, view, {});
+    await r.settled();
     const gpu = r.readComposite?.(), cpu = compositeDoc(doc);
     if (!gpu) throw new Error('The GPU path did not run');
     let e = 0, at = 0;
@@ -106,13 +107,13 @@ async function run({ count, seed }) {
   // Each mode alone: over nothing, over partial alpha, at several fills, clipped, on a group.
   for (const mode of BLEND_MODES) for (const [opacity, fill] of [[1, 1], [0.6, 1], [1, 0.4], [0.7, 0.3]]) {
     const top = Object.assign(M.rasterLayer('top', image()), { blend: mode, opacity, fill }), g = Object.assign(M.groupLayer('g', [M.rasterLayer('in', image())]), { blend: mode, opacity, fill });
-    check(doc([M.rasterLayer('back', image()), M.rasterLayer('mid', image()), top, { ...top, id: M.newId(), clip: true, image: image() }, g]), mode);
+    await check(doc([M.rasterLayer('back', image()), M.rasterLayer('mid', image()), top, { ...top, id: M.newId(), clip: true, image: image() }, g]), mode);
   }
   for (const adj of formulas) for (const blend of ['normal', 'multiply', 'screen', 'soft light', 'luminosity'])
-    check(doc([M.rasterLayer('back', image()), Object.assign(M.adjustLayer('a', adj), { blend, opacity: pick([1, 0.6]), clip: chance(0.5), mask: chance(0.5) ? { image: mask(), enabled: true, linked: true } : null })]), adj.type);
+    await check(doc([M.rasterLayer('back', image()), Object.assign(M.adjustLayer('a', adj), { blend, opacity: pick([1, 0.6]), clip: chance(0.5), mask: chance(0.5) ? { image: mask(), enabled: true, linked: true } : null })]), adj.type);
   for (let i = 0; i < count; i++) {
     let d = doc(stack(2 + int(6)));
-    check(d, `stack ${i}`);
+    await check(d, `stack ${i}`);
     res.stacks++;
     // Then change one thing, so the dirty-area logic is tested too.
     for (let n = 0; n < 2; n++) {
@@ -125,7 +126,7 @@ async function run({ count, seed }) {
       else d = M.updateLayer(d, l.id, o => how === 'hide' ? { ...o, visible: !o.visible } : how === 'clip' ? { ...o, clip: !o.clip } : how === 'blend' ? { ...o, blend: pick(BLEND_MODES), opacity: rnd() }
         : how === 'mask' ? { ...o, mask: o.mask ? { ...o.mask, image: o.mask.image.write(at, noise(1, at)) } : { image: mask(), enabled: true, linked: true } }
         : !o.image ? { ...o, opacity: rnd() } : { ...o, image: how === 'move' ? o.image.translate(int(30) - 15, int(30) - 15) : o.image.write(at, noise(4, at)) });
-      check(d, `stack ${i} after ${how}`);
+      await check(d, `stack ${i} after ${how}`);
       res.edits++;
     }
   }

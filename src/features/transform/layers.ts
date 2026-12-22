@@ -4,6 +4,7 @@ import { locate, mapLayers, walk, type Doc, type Layer, type LayerMask, type Sha
 import { transformImage, type ResizeMethod } from '../../core/resample';
 import type { TileImage } from '../../core/tiles';
 import { renderShape, renderText, textMatrix, transformPaths } from '../../core/vector';
+import { isBackground } from '../layers/ops';
 import { transformImages } from './pool';
 
 export interface TransformOptions {
@@ -84,11 +85,10 @@ export function lockReason(d: Doc, layers: readonly Layer[]): string | null {
     let hit: Layer | null = null;
     walk([l], c => { if (c.lockPosition) { hit = c; return false; } return; });
     for (let p = locate(d, l.id)?.parent ?? null; p && !hit; p = locate(d, p.id)?.parent ?? null) if (p.lockPosition) hit = p;
-    if (hit) return isBackground(hit) ? 'The Background is locked. Turn it into a layer first (Layer > Layer from Background).' : `"${(hit as Layer).name}" is locked. Unlock its position in the Layers panel first.`;
+    if (hit) return isBackground(d, hit) ? 'The Background is locked. Turn it into a layer first (Layer > Layer from Background).' : `"${(hit as Layer).name}" is locked. Unlock its position in the Layers panel first.`;
   }
   return null;
 }
-export const isBackground = (l: Layer) => l.kind === 'raster' && l.lockAlpha && l.lockPosition;
 /** Bounds of what a transform would act on; adjustment and fill layers only have their mask. */
 export function transformBounds(l: Layer): Rect | null {
   if (l.kind === 'group') return l.children.reduce<Rect | null>((r, c) => join(r, transformBounds(c)), null);
@@ -104,5 +104,18 @@ export function replaceLayers(d: Doc, next: readonly Layer[]): Doc {
   let layers = d.layers;
   for (const n of next) layers = mapLayers(layers, n.id, () => n);
   return { ...d, layers };
+}
+/** `next` was worked out from `was`, but the document has moved on to `now` (another layer clicked, an eye): the same changes on top of that. */
+export function rebase(was: Doc, now: Doc, next: Doc): Doc {
+  if (now === was) return next;
+  const before = new Map<number, Layer>(), after = new Map<number, Layer>();
+  walk(was.layers, l => { before.set(l.id, l); });
+  walk(next.layers, l => { after.set(l.id, l); });
+  const onto = <T extends object>(n: T, b: T, a: T): T => ({ ...n, ...Object.fromEntries(Object.entries(a).filter(([k, v]) => v !== b[k as keyof T])) });
+  const go = (ls: readonly Layer[]): Layer[] => ls.map(n => {
+    const b = before.get(n.id), a = after.get(n.id), l = a && b && a !== b ? onto(n, b, a) : n;
+    return n.kind === 'group' && l.kind === 'group' ? { ...l, children: go(n.children) } : l;
+  });
+  return { ...onto(now, was, next), layers: go(now.layers) };
 }
 export const setMask = (d: Doc, id: number, patch: Partial<LayerMask>): Doc => ({ ...d, layers: mapLayers(d.layers, id, l => (l.mask ? { ...l, mask: { ...l.mask, ...patch } } : l) as Layer) });
