@@ -205,14 +205,18 @@ class ComfyEngine(Engine):
 
     def _ensure(self, run) -> None:
         """Wait until it answers. Starts one only when there is none at all: not ours, not one another app is starting."""
-        mine, looked, end = self._mine(), None, time.monotonic() + START_LIMIT
+        mine, looked, end, words = self._mine(), None, time.monotonic() + START_LIMIT, 'Starting the image engine'
         while not self._up():
-            run.phase('Starting the image engine')
+            run.phase(words)
             run.check()
             now = time.monotonic()
             if mine and self._mine() != mine:
-                raise FillError('The image engine stopped while it was starting. Try again.')
+                if not self._refused():
+                    raise FillError('The image engine stopped while it was starting. Try again.')
+                mine, looked, words = None, now, 'Windows blocked the image engine. Trying again every minute'
             if now > end:
+                if words.startswith('Windows'):
+                    raise FillError('Windows (Smart App Control) keeps blocking a part of the image engine. Try again later.')
                 if mine and not self._listening():
                     self._stop(mine)
                 raise FillError(f'The image engine did not start within {START_LIMIT // 60} minutes. Try again.')
@@ -224,6 +228,14 @@ class ComfyEngine(Engine):
                     pass  # Windows is too busy to say: ask again in a minute rather than risk a second copy
                 looked = time.monotonic()
             run.sleep(2)
+
+    def _refused(self) -> bool:
+        """Did Windows refuse to load one of its files? Smart App Control asks a cloud service about each, and its answer
+        can change from one minute to the next."""
+        try:
+            return 'WinError 4551' in self.log.read_text('utf-8', 'replace')[-20000:]
+        except OSError:
+            return False
 
     # -- what jobs.py asks ---------------------------------------------------------------------------
     def _model_file(self, where: tuple, name: str) -> Path | None:

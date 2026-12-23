@@ -179,20 +179,22 @@ function hot(t: Shape, box: Rect, v: ViewXform, p: Point): Hot {
   if (showRef.peek() && near(v.toScreen(r.x, r.y), p, 7) && Math.hypot(h[0].x - h[2].x, h[0].y - h[2].y) > 40) return { on: 'ref', i: -1 };
   return { on: inside(p, h.slice(0, 4)) ? 'inside' : 'rotate', i: -1 };
 }
-function cursorAt(t: Shape, box: Rect, v: ViewXform, p: Point, ctrl: boolean): string {
+function cursorAt(t: Shape, box: Rect, v: ViewXform, p: Point, bends: boolean): string {
   const h = hot(t, box, v, p), at = (q: Point) => { const d = apply(t.A, q.x, q.y); return v.toScreen(d.x, d.y); };
   if (h.on === 'inside') return 'move';
   if (h.on === 'ref') return 'crosshair';
   const all = handlePoints(t, box).map(at), c = { x: (all[0].x + all[2].x) / 2, y: (all[0].y + all[2].y) / 2 };
   if (h.on === 'rotate') return arrowCursor(Math.atan2(p.y - c.y, p.x - c.x) + Math.PI / 2, true);
-  if (ctrl && h.i < 4) return 'default';
+  if (bends && h.i < 4) return 'default';
   const { i } = h, q = all[i];
   // Sides point across themselves, corners along the diagonal between their two sides.
-  if (i >= 4) { const a = all[i - 4], b = all[(i - 3) % 4]; return arrowCursor(Math.atan2(b.y - a.y, b.x - a.x) + (ctrl ? 0 : Math.PI / 2)); }
+  if (i >= 4) { const a = all[i - 4], b = all[(i - 3) % 4]; return arrowCursor(Math.atan2(b.y - a.y, b.x - a.x) + (bends ? 0 : Math.PI / 2)); }
   const a = all[(i + 1) % 4], b = all[(i + 3) % 4], u = (k: Point) => { const l = Math.hypot(k.x - q.x, k.y - q.y) || 1; return { x: (k.x - q.x) / l, y: (k.y - q.y) / l }; }, ua = u(a), ub = u(b);
   return arrowCursor(Math.atan2(ua.y + ub.y, ua.x + ub.x));
 }
 
+/** Handles scale evenly. Ctrl or Shift lets width and height go their own way; both together bend the box. */
+const bending = (e: { ctrl: boolean; shift: boolean }) => e.ctrl && e.shift;
 interface Drag { h: Hot; t0: Shape; x: number; y: number; at: Point; grip: Point; snap: Targets; hits: Hit[]; last: ToolEvent; moved: boolean }
 let drag: Drag | null = null, cursor = 'default', warned = false;
 /** Upright boxes land on whole pixels and snap; turned ones have no edges to line up. */
@@ -223,25 +225,25 @@ function dragTo(e: ToolEvent): void {
     if (e.shift) a = Math.round((a0 + a) / step) * step - a0;
     show(rotated(t0, a)); return;
   }
-  const { i } = h, m = l.mode, corner = i < 4;
+  const { i } = h, m = l.mode, corner = i < 4, bends = bending(e);
   const how: Bend | null = m === 'perspective' ? (corner ? 'perspective' : 'skew') : m === 'skew' ? 'skew' : m === 'distort' ? (corner ? 'distort' : 'skew')
-    : e.ctrl ? (!corner ? 'skew' : e.alt && e.shift ? 'perspective' : 'distort') : null;
+    : bends ? (!corner ? 'skew' : e.alt ? 'perspective' : 'distort') : null;
   if (how) {
-    const next = bend(t0, box, i, { x: dx, y: dy }, how, { straight: m === 'skew' || (e.shift && !(e.alt && corner)), mirror: e.alt });
+    const next = bend(t0, box, i, { x: dx, y: dy }, how, { straight: m === 'skew' || (e.shift && !(corner && (e.alt || (bends && m !== 'distort')))), mirror: e.alt });
     if (!next) return;
     if (l.t.text && projective(next)) { if (!warned) notify('Text can be scaled, rotated and skewed, but not bent. Rasterize it first (Layer > Rasterize Layer).'); warned = true; return; }
     show(next); return;
   }
   let to = { x: g.grip.x + dx, y: g.grip.y + dy };
-  const keep = corner ? linked.peek() !== e.shift : false;
+  const keep = linked.peek() !== (e.shift || e.ctrl), from = apply(t0.A, ...xy(e.alt ? t0.ref : handlePoints(t0, box)[corner ? (i + 2) % 4 : 4 + ((i - 2) % 4)]));
   if (upright(t0)) {
     to = { x: Math.round(to.x), y: Math.round(to.y) };
     const s = snapPoint(to, g.snap, scale, { x: corner || g.grip.x !== refDoc(t0).x, y: corner || g.grip.y !== refDoc(t0).y });
     if (keep) {
       // Proportional: let the handle land where its diagonal crosses the line it is close to.
-      const n = scaled(t0, box, i, to, { keep, centre: e.alt }), p = handlePoints(n, box)[i], at = apply(n.A, p.x, p.y), hit = snapPoint(at, g.snap, scale), k = hit.hits[0];
+      const n = scaled(t0, box, i, to, { keep, centre: e.alt }), p = handlePoints(n, box)[i], at = apply(n.A, p.x, p.y), hit = snapPoint(at, g.snap, scale, { x: Math.abs(g.grip.x - from.x) > 0.5, y: Math.abs(g.grip.y - from.y) > 0.5 }), k = hit.hits[0];
       if (k) {
-        const from = apply(t0.A, ...xy(e.alt ? t0.ref : handlePoints(t0, box)[(i + 2) % 4])), f = k.axis === 'x' ? (k.line.at - from.x) / (g.grip.x - from.x) : (k.line.at - from.y) / (g.grip.y - from.y);
+        const f = k.axis === 'x' ? (k.line.at - from.x) / (g.grip.x - from.x) : (k.line.at - from.y) / (g.grip.y - from.y);
         if (Number.isFinite(f) && Math.abs(f) > 1e-3) { to = { x: from.x + (g.grip.x - from.x) * f, y: from.y + (g.grip.y - from.y) * f }; g.hits = [k]; }
       }
     } else { to = s.p; g.hits = s.hits; }
@@ -272,7 +274,10 @@ const pointer = {
   },
   cancel(): void { if (drag?.moved) back1(); drag = null; },
 };
-const cursorFor = (e: ToolEvent) => { const l = live.peek(), t = shape.peek(); if (l && t && drag?.h.on !== 'inside') cursor = cursorAt(t, l.t.box, xform(l.s.view.peek()), { x: e.sx, y: e.sy }, e.ctrl); };
+const cursorFor = (e: ToolEvent) => { const l = live.peek(), t = shape.peek(); if (l && t && drag?.h.on !== 'inside') cursor = cursorAt(t, l.t.box, xform(l.s.view.peek()), { x: e.sx, y: e.sy }, bending(e)); };
+/** Pressing or letting go of a key in mid-drag shows at once, not at the next move of the mouse. */
+const keys = (e: KeyboardEvent) => { if (drag?.moved && ['Control', 'Meta', 'Shift', 'Alt'].includes(e.key)) dragTo({ ...drag.last, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey }); };
+addEventListener('keydown', keys); addEventListener('keyup', keys);
 registerTool({
   id: TOOL, name: 'Free Transform', group: '', icon: scalingIcon, cursor: () => cursor, ...pointer,
   hover: cursorFor,
@@ -296,7 +301,7 @@ export function beginFrom(e: ToolEvent, s: Session): { move(e: ToolEvent, s: Ses
 }
 export function handleCursor(e: ToolEvent, s: Session): string | null {
   const box = controlBox(s), v = xform(s.view.peek()), p = { x: e.sx, y: e.sy };
-  return box && (hot(start(box), box, v, p).on === 'handle' || nearBox(box, e, s)) ? cursorAt(start(box), box, v, p, e.ctrl) : null;
+  return box && (hot(start(box), box, v, p).on === 'handle' || nearBox(box, e, s)) ? cursorAt(start(box), box, v, p, bending(e)) : null;
 }
 const controlBox = (s: Session) => { const d = s.committed.peek(); return d.selection || s.quickMask.peek() ? null : activeLayers(d).reduce<Rect | null>((r, l) => join(r, transformBounds(l)), null); };
 /** Just outside a corner means rotate. */
@@ -341,7 +346,7 @@ function Options() {
     {f('X:', p.x, ' px', 0.5, v => set({ x: v }), 'Horizontal position of the reference point')}
     {f('Y:', p.y, ' px', 0.5, v => set({ y: v }), 'Vertical position of the reference point')}
     {f('W:', p.w * 100, '%', 0.01, v => size('w', v), 'Width')}
-    <Btn icon={linkIcon} title="Maintain aspect ratio" active={linked.value} onClick={() => { linked.value = !linked.peek(); }} />
+    <Btn icon={linkIcon} title="Maintain aspect ratio. Hold Ctrl while dragging a handle to change width and height separately" active={linked.value} onClick={() => { linked.value = !linked.peek(); }} />
     {f('H:', p.h * 100, '%', 0.01, v => size('h', v), 'Height')}
     {f('\u2220', deg(p.angle), '\u00b0', 0.01, v => set({ angle: rad(v) }), 'Rotation')}
     {f('Skew H:', deg(p.skh), '\u00b0', 0.1, v => set({ skh: rad(limit(v)) }), 'Horizontal skew')}

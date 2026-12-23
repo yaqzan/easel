@@ -31,7 +31,8 @@ To host it, serve `dist/` as static files, at any address or in a subfolder of y
 example Cloudflare tunnel config and a Windows watchdog.
 
 The mouse wheel zooms where the pointer is. With the Move tool, clicking any part of the picture selects its
-layer. F1 lists every shortcut. Browser tabs keep Ctrl+N, Ctrl+T and Ctrl+W for themselves: install Easel as an
+layer. Free Transform (Ctrl+T) resizes evenly from any handle; hold Ctrl to change width and height separately, and drag
+outside the box to rotate. F1 lists every shortcut. Browser tabs keep Ctrl+N, Ctrl+T and Ctrl+W for themselves: install Easel as an
 app (Help > Install as App) or use F11 and those work too; in a plain tab the menus show the Alt versions.
 
 ## Fill with a prompt
