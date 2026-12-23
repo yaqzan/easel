@@ -26,3 +26,11 @@ Merge and full-canvas gradients on a 24 MP document take 1.5 to 2.6 s on the mai
 ## Embedding
 Inside another site's page there are no file pickers (browser rule): opening uses the plain upload dialog, saving to
 disk becomes a download. Hooks cover files only, not the clipboard. Chromium can't write AVIF, so Easel doesn't offer it.
+
+## Fill with a Prompt (measured 2026-12-22 on a GTX 1080 Ti)
+- Alone on the card, about 1 minute with Z-Image and 1.5 to 2 with Qwen. With another job on the card 2 to 5 times that;
+  the first fill after a start adds 30 s to a few minutes for loading.
+- Z-Image adds new things well and never sees what was there, so it can't recolour. Qwen changes what is there well, but
+  redraws light and tone around new objects, which shows as a box.
+- A plain white background can come back slightly grey, which shows at the selection's edge.
+- The picture is drawn at about 1 megapixel whatever the size of the selection, so big areas look soft.
