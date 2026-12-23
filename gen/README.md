@@ -12,6 +12,8 @@ py -3.11 -m gen serve --fake 20  # no model: a fill takes 20 seconds and gives t
 py -3.11 -m unittest discover -s gen/tests -t .
 ```
 
+Open that address by typing it or from a bookmark. A link on another website is refused, like everything else other sites send.
+
 With `--fake`, "colour" in the prompt gives a flat colour and "fail" makes the fill fail.
 
 ## Settings
