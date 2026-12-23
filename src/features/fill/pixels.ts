@@ -1,9 +1,8 @@
 import { compositeDoc } from '../../core/composite';
 import { scaling, type Mat3, type Rect } from '../../core/geom';
-import { rasterLayer, type Doc } from '../../core/model';
+import { insertAt, rasterLayer, type Doc } from '../../core/model';
 import { transformImage } from '../../core/resample';
 import { TileImage, type Pixels } from '../../core/tiles';
-import { addLayers } from '../layers/ops';
 import { toWorking, type Plan } from './crop';
 
 /** The pixel work of a fill. All but withFill runs in the file worker. */
@@ -32,6 +31,8 @@ export const greyToRgba = (grey: Pixels): Pixels => {
 };
 export const rgbaToGrey = (rgba: Pixels): Pixels => { const out = new Uint8ClampedArray(rgba.length / 4); for (let i = 0; i < out.length; i++) out[i] = rgba[i * 4]; return out; };
 
-/** The whole result as a layer above the active one, showing only what was selected. Painting its mask reveals more. */
-export const withFill = (d: Doc, name: string, image: TileImage, mask: TileImage): Doc =>
-  addLayers(d, [{ ...rasterLayer(name, image), mask: { image: mask, enabled: true, linked: true } }]);
+/** The whole result as the top layer, since the model saw the picture with every layer in it. Shows only what was selected; painting its mask reveals more. */
+export function withFill(d: Doc, name: string, image: TileImage, mask: TileImage): Doc {
+  const l = { ...rasterLayer(name, image), mask: { image: mask, enabled: true, linked: true } };
+  return { ...insertAt(d, null, d.layers.length, [l]), active: [l.id] };
+}

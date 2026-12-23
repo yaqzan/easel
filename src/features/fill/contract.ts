@@ -17,6 +17,8 @@ export interface Model {
   name: string;
   /** One line on when to pick it. */
   note: string;
+  /** Shown in the empty prompt field: some models want a description, some an order. */
+  ask: string;
   /** False when its files are missing. */
   ready: boolean;
   /** Typical seconds from start to result, measured here: with the model loaded, and from nothing. */
@@ -42,6 +44,8 @@ export interface NewJob {
   mask: string;
   /** PNG, base64: the selection at document size (rect.w x rect.h), grey. Kept for the layer mask; the model never sees it. */
   paste: string;
+  /** Everything in the picture is selected. */
+  whole?: boolean;
   /** Document pixels `picture` covers. */
   rect: Rect;
   document: { name: string; width: number; height: number };

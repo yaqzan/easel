@@ -39,8 +39,9 @@ function Rotate-Log {
 }
 
 function Test-App {
+    param([string]$Url = "http://127.0.0.1:$Port/")
     try {
-        $r = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/" -TimeoutSec 8
+        $r = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 8
         return ($r.StatusCode -eq 200)
     } catch { return $false }
 }
@@ -59,6 +60,10 @@ function Start-Piece {
         Start-Process $Caddy -ArgumentList 'run', '--config', (Join-Path $Root 'ops\easel.caddy'), '--adapter', 'caddyfile' `
             -WorkingDirectory $Root -WindowStyle Hidden `
             -RedirectStandardOutput (Join-Path $LogDir 'app.log') -RedirectStandardError (Join-Path $LogDir 'app.err.log')
+    } elseif ($Svc -eq 'easel-gen') {
+        Start-Process py -ArgumentList '-3.11', '-u', '-m', 'gen', 'serve' `
+            -WorkingDirectory $Root -WindowStyle Hidden `
+            -RedirectStandardOutput (Join-Path $LogDir 'gen.log') -RedirectStandardError (Join-Path $LogDir 'gen.err.log')
     } else {
         Start-Process cloudflared -ArgumentList 'tunnel', '--config', $TunnelConfig, 'run', $Tunnel `
             -WorkingDirectory $Root -WindowStyle Hidden `
@@ -74,6 +79,8 @@ $watchTunnel = [bool]$Controller -or (Test-Path $TunnelConfig)
 $down = @()
 if (-not (Test-App)) { $down += 'easel-web' }
 if ($watchTunnel -and -not (Test-Tunnel)) { $down += 'easel-tunnel' }
+# Prompt fills are optional too: watched only where they have been set up.
+if ((Test-Path (Join-Path $Root 'gen\config.json')) -and -not (Test-App 'http://127.0.0.1:5010/gen/status')) { $down += 'easel-gen' }
 
 if (-not $down) {
     Write-Log 'all up'

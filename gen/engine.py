@@ -8,7 +8,7 @@ class Engine:
     loaded: str | None = None  # the model the next fill would find ready
 
     def models(self) -> list[dict]:
-        """id, name, note and ready, in the order the page lists them."""
+        """id, name, note, ask and ready, in the order the page lists them."""
         raise NotImplementedError
 
     def blocked(self) -> str | None:
@@ -29,7 +29,7 @@ class FakeEngine(Engine):
         self.seconds = seconds
 
     def models(self):
-        return [{'id': k, 'name': m['name'], 'note': m['note'], 'ready': True} for k, m in MODELS.items()]
+        return [{'id': k, 'name': m['name'], 'note': m['note'], 'ask': m['ask'], 'ready': True} for k, m in MODELS.items()]
 
     def run(self, run):
         warm, picture, steps = self.loaded == run.job['model'], run.picture(), 8
@@ -39,6 +39,6 @@ class FakeEngine(Engine):
             run.phase(phase)
             run.sleep(self.seconds / len(phases))
             if 'fail' in run.job['prompt'] and n == len(phases) // 2:
-                raise FillError('The graphics card ran out of memory. Try again, or select a smaller area.')
+                raise FillError('The graphics card ran out of memory. Close other programs that use it and try again.')
         self.loaded = run.job['model']
         return flat_png(*png_size(picture), b'\x1e\x96\x8c') if 'colour' in run.job['prompt'] else picture

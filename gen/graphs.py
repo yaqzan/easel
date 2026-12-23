@@ -6,7 +6,7 @@ def node(kind: str, **inputs) -> dict:
     return {'class_type': kind, 'inputs': inputs}
 
 
-def zimage(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed: int) -> dict:
+def zimage(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed: int, whole: bool = False) -> dict:
     """Z-Image Turbo with its fill control file. It draws a scene, so the words describe what should be there."""
     strength, steps = 1.0, 8
     grow = 16  # pixels past the selection it may redraw, so edges can blend
@@ -34,9 +34,9 @@ def zimage(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, se
     }
 
 
-def qwen(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed: int) -> dict:
+def qwen(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed: int, whole: bool = False) -> dict:
     """Qwen-Image 2.1 Turbo. It follows orders and has no mask input, so a red line just outside the selection shows
-    it where; the line lies outside what Easel pastes back."""
+    it where; the line lies outside what Easel pastes back. With everything selected (whole) there is no outside, so no line."""
     line = 4  # pixels
     sigmas = '1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0'  # Turbo's own 8 steps
     words = 'Inside the area outlined in red, {}. Remove the red outline. Keep everything else exactly the same.'
@@ -56,7 +56,7 @@ def qwen(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed
                       mask=['ring', 0]),
         'cache': node('QwenImage21Cache', model=['unet', 0], device='auto', dtype='default'),
         # resolution 0 keeps the picture at its own size. Safe only because the server refuses big ones.
-        'enc': node('TextEncodeQwenImage21', clip=['clip', 0], vae=['vae', 0], prompt=words.format(prompt.rstrip(' .') or remove),
+        'enc': node('TextEncodeQwenImage21', clip=['clip', 0], vae=['vae', 0], prompt=words.format(prompt.rstrip(' .') or remove) if not whole else prompt or remove,
                     negative_prompt='', resolution=0, **{'images.image_1': ['lined', 0]}),
         'noise': node('RandomNoise', noise_seed=seed),
         'smp': node('KSamplerSelect', sampler_name='euler'),
@@ -73,7 +73,8 @@ def qwen(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed
 MODELS = {
     'zimage': {
         'name': 'Z-Image', 'graph': zimage,
-        'note': 'Describe what should be there, like "a glass vase with yellow tulips".',
+        'note': 'Best for adding something new. Describe it, like "a glass vase with yellow tulips".',
+        'ask': 'What should be there? Empty removes it',
         'files': {
             'unet': (('diffusion_models', 'unet'), 'z_image_turbo_int8_convrot.safetensors'),
             'clip': (('text_encoders', 'clip'), 'qwen_3_4b_fp8_mixed.safetensors'),
@@ -83,7 +84,8 @@ MODELS = {
     },
     'qwen': {
         'name': 'Qwen', 'graph': qwen,
-        'note': 'Say what to change, like "make the shirt red".',
+        'note': 'Best for changing what is there. Say what to do, like "make the shirt red".',
+        'ask': 'What should change? Empty removes it',
         'files': {
             'unet': (('diffusion_models', 'unet'), 'qwen_image_2.1_turbo_int8_convrot.safetensors'),
             'clip': (('text_encoders', 'clip'), 'qwen3vl_8b_w4a8.safetensors'),

@@ -70,7 +70,7 @@ def _new(body: dict) -> tuple[dict, dict]:
     if not pw or not ph or pw % MULTIPLE or ph % MULTIPLE or pw * ph > MAX_PIXELS:
         raise Refused(400, 'The picture has a size the model cannot work with.')
     name = re.sub(r'[\x00-\x1f\x7f]', ' ', doc['name'])[:200]
-    return {'prompt': prompt, 'rect': {'x': x, 'y': y, 'w': w, 'h': h},
+    return {'prompt': prompt, 'whole': body.get('whole') is True, 'rect': {'x': x, 'y': y, 'w': w, 'h': h},
             'document': {'name': name, 'width': width, 'height': height}}, pictures
 
 
@@ -117,8 +117,8 @@ class Jobs:
             job = read_json(folder / 'job.json')
             if job and job.get('id') == folder.name:
                 self.jobs[folder.name] = job
-            elif UUID.fullmatch(folder.name) and not (folder / 'job.json').exists():
-                shutil.rmtree(folder, ignore_errors=True)  # a request or a removal that was cut off
+            elif UUID.fullmatch(folder.name):
+                shutil.rmtree(folder, ignore_errors=True)  # cut off half way, or damaged: nothing can show it any more
 
     # -- what the page asks ------------------------------------------------------------------------
     def status(self) -> dict:
@@ -157,15 +157,15 @@ class Jobs:
                 return self.show(self.jobs[new])
             job = self._get(id)
             pictures = {n: (self.folder(job) / f'{n}.png').read_bytes() for n in PICTURES}
-            return self._add(new, body.get('model') or job['model'], {k: job[k] for k in ('prompt', 'rect', 'document')}, pictures)
+            return self._add(new, body.get('model') or job['model'], {k: job.get(k) for k in ('prompt', 'rect', 'document', 'whole')}, pictures)
 
     def cancel(self, id: str) -> dict:
         with self.lock:
             job = self._get(id)
             if job['state'] in UNFINISHED:
-                self._end(job, 'cancelled', 'Stopped')
                 if self.run and self.run.job is job:
                     self.run.stop.set()
+                self._end(job, 'cancelled', 'Stopped')
                 self.wake.set()
             return self.show(job)
 
@@ -248,7 +248,7 @@ class Jobs:
             self._tell()
             self.engine.idle()
             return self._rest()
-        resumed = job['state'] == 'working'
+        resumed = job['prompt_id'] is not None  # anything earlier starts from the top, memory check included
         blocked = None if resumed else self.engine.blocked()
         with self.lock:
             if job['state'] not in UNFINISHED:  # stopped while the engine was looking

@@ -47,7 +47,7 @@ class Progress(threading.Thread):
         super().__init__(daemon=True)
         self.at, self.client = (host, port), client
         self.node, self.step, self.steps, self.changes = None, 0, 0, 0
-        self.closed, self.sock = threading.Event(), None
+        self.closed, self.sock, self.connected = threading.Event(), None, False
 
     def run(self):
         while not self.closed.is_set():
@@ -55,6 +55,7 @@ class Progress(threading.Thread):
                 self._listen()
             except (OSError, ValueError, struct.error):
                 pass
+            self.connected = False
             self.closed.wait(1)  # also lets ComfyUI forget the old socket, or it drops the new one with it
 
     def _listen(self):
@@ -66,6 +67,7 @@ class Progress(threading.Thread):
                 raise ValueError('no websocket')
             while f.readline().strip():
                 pass
+            self.connected = True
             self.sock.settimeout(120)  # silent that long: connect again, in case the line is dead
             while True:
                 kind, size = f.read(2)
@@ -229,7 +231,7 @@ class ComfyEngine(Engine):
         return found[0] if found else None
 
     def models(self):
-        return [{'id': id, 'name': m['name'], 'note': m['note'],
+        return [{'id': id, 'name': m['name'], 'note': m['note'], 'ask': m['ask'],
                  'ready': all(self._model_file(*f) for f in self.files[id].values())} for id, m in MODELS.items()]
 
     def _look(self) -> None:
@@ -247,13 +249,14 @@ class ComfyEngine(Engine):
     def blocked(self):
         try:
             self._look()
-            return None
+            if self.latest:  # it has drawn something, so a model is in memory already
+                return None
         except Slow:
             return None
         except (Gone, urllib.error.HTTPError):
             pass
         used, limit = system.commit()
-        return 'Waiting for memory' if not self._mine() and used + NEEDS > MEMORY_LINE * limit else None
+        return 'Waiting for memory' if (self.latest is None or not self._mine()) and used + NEEDS > MEMORY_LINE * limit else None
 
     def idle(self):
         try:
@@ -310,7 +313,7 @@ class ComfyEngine(Engine):
         run.check()
         model = run.job['model']
         graph = MODELS[model]['graph']({role: name for role, (_, name) in self.files[model].items()}, *names, run.job['prompt'],
-                                       *png_size(run.picture()), run.job['seed'])
+                                       *png_size(run.picture()), run.job['seed'], run.job.get('whole', False))
         for left in (2, 1, 0):
             try:
                 self._ask('/prompt', {'prompt': graph, 'prompt_id': prompt, 'client_id': prompt}, timeout=STALL)
@@ -371,7 +374,9 @@ class ComfyEngine(Engine):
                 raise FillError('The image engine was restarted while this was being made. Try again.')
 
             now = time.monotonic()
-            quiet += min(now - before, 90)  # not the hours the PC was asleep
+            # Only a picture of ours that is being drawn can hang, and without the progress line there is nothing to tell it by.
+            if run.job['started'] and (state == 'silent' or progress.connected):
+                quiet += min(now - before, 90)  # not the hours the PC was asleep
             before = now
             if state == 'pending':  # behind another app's picture: none of our time has started
                 quiet = 0
@@ -383,9 +388,10 @@ class ComfyEngine(Engine):
                     run.keep(started=time.time())
                 if progress.changes != changes:
                     quiet, changes = 0, progress.changes
-                run.phase(progress.words())
+                if run.job['started']:  # else still behind someone else's, and it just isn't answering
+                    run.phase(progress.words())
             if quiet > STALL:
-                self._unhang(run.job['prompt_id'])
+                self._unhang(run)
                 raise FillError(f'Nothing moved for {STALL // 60} minutes, so this fill was stopped. Try again.')
             run.sleep(1.5)
 
@@ -405,7 +411,7 @@ class ComfyEngine(Engine):
         log.error('%s in %s: %s\n%s', kind, error.get('node_type'), message[:500], ''.join(error.get('traceback') or []))
         text = f'{kind} {message}'.lower()
         if 'outofmemory' in text or 'out of memory' in text or 'not enough memory' in text or 'paging file' in text:
-            return 'The graphics card ran out of memory. Try again, or select a smaller area.'
+            return 'The graphics card ran out of memory. Close other programs that use it and try again.'
         return 'The image engine ran into a problem. Try again.'
 
     def _cancel(self, prompt: str) -> None:
@@ -414,9 +420,10 @@ class ComfyEngine(Engine):
         except (Gone, Slow, urllib.error.HTTPError) as e:
             log.warning('cancel: %r', e)
 
-    def _unhang(self, prompt: str) -> None:
+    def _unhang(self, run) -> None:
         """A hung ComfyUI ignores a cancel and would hold up every fill after this one. Ending it is fine only if it is
         ours and nobody else is waiting in it."""
+        prompt = run.job['prompt_id']
         self._cancel(prompt)
         try:
             time.sleep(10)
@@ -424,6 +431,6 @@ class ComfyEngine(Engine):
             others = [q for q in queue['queue_running'] + queue['queue_pending'] if q[1] != prompt]
             stuck = bool(queue['queue_running'])
         except (Gone, Slow, urllib.error.HTTPError):  # it doesn't even answer, so nothing in it will ever finish
-            others, stuck = [], True
+            others, stuck = [], run.job['started'] is not None  # not while ours was still behind someone else's
         if stuck and not others and (mine := self._mine()):
             self._stop(mine)

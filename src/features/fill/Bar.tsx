@@ -62,7 +62,7 @@ function Prompt({ s, n }: { s: Session; n: number }) {
     if (open.peek()?.s === s) close();
     notify('Working on it. You can keep editing.');
   };
-  const problem = away.value ? AWAY : st && !model ? 'No model is installed yet.' : null;
+  const plan = st && planFill(d, b, st), problem = away.value ? AWAY : st && !model ? 'No model is installed yet.' : null;
   return (
     <div class="fill-bar" role="group" aria-label="Fill with a prompt" ref={box} inert={dialogs.value.length > 0} onPointerDown={e => e.stopPropagation()} onContextMenu={e => { if (e.target === field.current) e.stopPropagation(); }}
       onKeyDown={e => {
@@ -72,7 +72,7 @@ function Prompt({ s, n }: { s: Session; n: number }) {
         else if (e.key === 'Tab' || e.target !== field.current) e.stopPropagation();
       }}>
       <div>
-        <input type="text" ref={field} value={text} aria-label="What should be there" placeholder="What should be there? Empty removes it" maxLength={1000} spellcheck={false}
+        <input type="text" ref={field} value={text} aria-label="What should be there" placeholder={model?.ask ?? 'What should be there?'} maxLength={1000} spellcheck={false}
           onInput={e => { setText(e.currentTarget.value); prompts.set(s, e.currentTarget.value); }} />
         <select aria-label="Model" title={model?.note ?? 'Model'} value={model?.id} disabled={!st} onChange={e => { chosen.value = e.currentTarget.value; field.current!.focus(); }}>
           {st ? st.models.map(m => <option key={m.id} value={m.id} disabled={!m.ready}>{usual(m, st.loaded)}</option>) : <option>Model</option>}
@@ -80,7 +80,7 @@ function Prompt({ s, n }: { s: Session; n: number }) {
         <button type="button" class="k-btn primary" disabled={!model || sending} onClick={go}>{sending ? 'Sending' : text.trim() ? 'Fill' : 'Remove'}</button>
         <button type="button" class="k-x" aria-label="Close" onClick={close}>&times;</button>
       </div>
-      {problem ? <p class="bad">{problem}</p> : st && isSoft(planFill(d, b, st)) && <p>This area is larger than the model draws. The result will be a bit soft.</p>}
+      {problem ? <p class="bad">{problem}</p> : model && <p>{model.note}{plan && isSoft(plan) && ` This area is drawn at ${plan.width} x ${plan.height} px, so it will look soft at full size.`}</p>}
     </div>
   );
 }

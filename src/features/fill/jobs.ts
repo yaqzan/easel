@@ -61,6 +61,8 @@ export async function look(): Promise<void> {
 }
 export function follow(): void {
   addEventListener('focus', () => void look());
+  // Another tab of Easel added one.
+  addEventListener('storage', e => { if (e.key === 'easel.fillsAdded' && e.newValue) added.value = JSON.parse(e.newValue) as string[]; });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void look(); });
   void look();
 }
@@ -91,8 +93,8 @@ export async function send(s: Session, prompt: string, model: string, limits: St
   if (!sel) return false;
   try {
     const plan = planFill(d, sel, limits), { rect } = plan;
-    const parts = await ask('fillParts', { doc: lean(d), plan, selection: d.selection!.read(rect) });
-    const path = `jobs/${crypto.randomUUID()}`, job: NewJob = { prompt, model, ...parts, rect, document: { name: s.name.peek(), width: d.width, height: d.height } };
+    const selection = d.selection!.read(rect), whole = selection.every(v => v === 255), parts = await ask('fillParts', { doc: lean(d), plan, selection });
+    const path = `jobs/${crypto.randomUUID()}`, job: NewJob = { prompt, model, ...parts, whole, rect, document: { name: s.name.peek(), width: d.width, height: d.height } };
     // The id is ours, so a second try after a dropped answer can't start the job twice.
     changed(await call<Job>(path, 'PUT', job).catch(async e => { if (!(e instanceof NoAnswer)) throw e; await new Promise(r => setTimeout(r, 1000)); return call<Job>(path, 'PUT', job); }));
     return true;

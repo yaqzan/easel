@@ -83,6 +83,9 @@ class Handler(BaseHTTPRequestHandler):
         if not size.isdecimal() or 'Transfer-Encoding' in self.headers:
             raise Refused(411, 'The request has no size.')
         if int(size) > MAX_BODY:
+            for _ in range(min(int(size), 5 * MAX_BODY) >> 20):
+                if not self.rfile.read(1 << 20):
+                    break
             raise Refused(413, 'The picture is too large to send.')
         return self.rfile.read(int(size))
 

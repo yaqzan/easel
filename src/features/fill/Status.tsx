@@ -4,7 +4,7 @@ import { openMenu } from '../../ui/Menu';
 import { Btn } from '../../ui/kit';
 import type { Job } from './contract';
 import { add, added, adding, again, AWAY, away, cancel, fileOf, jobs, loadStatus, now, remove, status } from './jobs';
-import { brief, detail, title, unfinished, usual } from './words';
+import { brief, detail, short, title, unfinished, usual } from './words';
 
 const waits = (j: Job): boolean => j.state === 'done' && !added.value.includes(j.id);
 /** What the status bar says about all fills together. */
@@ -52,7 +52,7 @@ function Item({ j }: { j: Job }) {
       <img src={fileOf(j, j.state === 'done' ? 'result' : 'picture')} alt="" loading="lazy" />
       <div>
         <b title={title(j)}>{title(j)}</b>
-        <p class={j.state === 'failed' ? 'bad' : ''}>{name}. {detail(j, now.value)}{j.state === 'done' && (fresh ? '. Not added yet' : '. Added')}</p>
+        <p class={j.state === 'failed' ? 'bad' : ''}>{short(j.document.name, 34)}. {name}. {detail(j, now.value)}{j.state === 'done' && (fresh ? '. Not added yet' : '. Added')}</p>
         <span class="fill-acts">
           {j.state === 'done' && <Btn primary={fresh} disabled={adding.value != null} onClick={() => void add(j)}>{adding.value === j.id ? 'Adding' : 'Add as layer'}</Btn>}
           {unfinished(j) ? <Btn onClick={() => void cancel(j)}>Cancel</Btn> : <>
