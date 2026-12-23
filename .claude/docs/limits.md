@@ -31,6 +31,10 @@ disk becomes a download. Hooks cover files only, not the clipboard. Chromium can
 - Alone on the card, about 1 minute with Z-Image and 1.5 to 2 with Qwen. With another job on the card 2 to 5 times that;
   the first fill after a start adds 30 s to a few minutes for loading.
 - Z-Image adds new things well and never sees what was there, so it can't recolour. Qwen changes what is there well, but
-  redraws light and tone around new objects, which shows as a box.
-- A plain white background can come back slightly grey, which shows at the selection's edge.
+  doesn't stay inside the selection: a new object can be cut off at its edge. A generous selection helps.
+- `seam.ts` takes back drift in tone. A change of tone that was asked for and is as small as drift (under about 14 of
+  255, more when the model shifted the whole picture) looks the same to it and is mostly taken back too.
+- It can't mend what is cut in half at the edge: objects, shadows, wood grain.
+- Windows' Smart App Control can refuse a PyTorch file, and then the image engine can't start (seen 2026-12-23). The
+  server tries again every minute for 15 minutes, then says so.
 - The picture is drawn at about 1 megapixel whatever the size of the selection, so big areas look soft.

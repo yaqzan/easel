@@ -25,7 +25,7 @@ export interface Jobs {
   /** What a fill starts from. `selection` covers plan.rect. */
   fillParts(a: { doc: Doc; plan: Plan; selection: Pixels }): Pick<NewJob, 'picture' | 'mask' | 'paste'>;
   /** A finished fill as layer pixels and layer mask, in place. */
-  fillLayer(a: { result: Blob; paste: Blob; rect: Rect }): { image: TileImage; mask: TileImage };
+  fillLayer(a: { picture: Blob; result: Blob; paste: Blob; rect: Rect }): { image: TileImage; mask: TileImage };
 }
 
 /** postMessage strips classes: give every TileImage its methods back. Works in place, so shared images stay shared. */

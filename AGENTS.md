@@ -67,6 +67,8 @@ gitignored. No machine paths or personal data in tracked files.
 - `src/features/fill/contract.ts` is what the page and `gen/` say to each other: change both sides together.
 - A fill is a job on the server. Nothing in Easel waits for it or is locked by it, and no request is held open.
 - Pixels outside the selection never change: the result is a new layer behind the selection as its mask.
+- `seam.ts` hides the edge when a fill is added: it takes back the model's own drift in tone and leaves new content alone.
+  Doing nothing beats doing harm there. Its constants fit Z-Image's 16 px of redraw and Qwen's 4 px red line (`graphs.py`).
 - `gen/graphs.py` holds one recipe per model, `gen/README.md` everything else. Test with `py -3.11 -m gen serve --fake 5`
   (no model) and `py -3.11 -m unittest discover -s gen/tests -t .`.
 - ComfyUI is shared with another app on the owner's PC: never stop it or interrupt a prompt that isn't ours.

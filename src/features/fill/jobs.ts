@@ -107,7 +107,7 @@ export const remove = (j: Job): Promise<void> => call(`jobs/${j.id}`, 'DELETE').
 // ---- collecting ----------------------------------------------------------------------------------
 
 export const fileOf = (j: Job, file: 'result' | 'paste' | 'picture'): string => `gen/jobs/${j.id}/${file}.png`;
-async function picture(j: Job, file: 'result' | 'paste'): Promise<Blob> {
+async function picture(j: Job, file: 'result' | 'paste' | 'picture'): Promise<Blob> {
   const r = await fetch(fileOf(j, file), { signal: AbortSignal.timeout(60_000) }).catch(() => null);
   if (!r?.ok) throw new Error(r ? 'The pictures of this fill are gone.' : AWAY);
   return r.blob();
@@ -124,8 +124,8 @@ export async function add(j: Job): Promise<void> {
   if (adding.peek() || !ready()) return;
   adding.value = j.id;
   try {
-    const [result, paste] = await Promise.all([picture(j, 'result'), picture(j, 'paste')]);
-    const { image, mask } = await ask('fillLayer', { result, paste, rect: j.rect });
+    const [result, paste, sent] = await Promise.all([picture(j, 'result'), picture(j, 'paste'), picture(j, 'picture')]);
+    const { image, mask } = await ask('fillLayer', { picture: sent, result, paste, rect: j.rect });
     for (const i of [image, mask]) Object.setPrototypeOf(i, TileImage.prototype);
     await settled(s);
     if (!sessions.peek().includes(s)) return;

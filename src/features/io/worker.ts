@@ -2,7 +2,7 @@ import { compositeDoc } from '../../core/composite';
 import { type Doc, hasPixels, type Layer, walk } from '../../core/model';
 import { docFromPsd, psdFromDoc } from '../../core/psd';
 import { TileImage } from '../../core/tiles';
-import { greyToRgba, rgbaToGrey, unscaled, working } from '../fill/pixels';
+import { greyToRgba, rgbaToGrey, layerImage, working } from '../fill/pixels';
 import { keepJpegMetadata, readPpi } from './metadata';
 import { fitInto, readBitmap, resizeBitmap, thumbnail } from './pixels';
 import { encodePng } from './png';
@@ -59,11 +59,12 @@ const jobs: { [K in keyof Jobs]: (a: Parameters<Jobs[K]>[0]) => Promise<ReturnTy
     const { rect: r, width, height } = plan, { picture, mask } = working(doc, plan, selection);
     return { picture: await base64(picture, width, height), mask: await base64(greyToRgba(mask), width, height), paste: await base64(greyToRgba(selection), r.w, r.h) };
   },
-  async fillLayer({ result, paste, rect }) {
-    const [a, b] = await Promise.all([result, paste].map(f => createImageBitmap(f, { premultiplyAlpha: 'none' })));
-    if (b.width !== rect.w || b.height !== rect.h) throw new Error('The pictures of this fill do not fit together.');
-    const image = unscaled(await readBitmap(a), a.width, a.height, rect), mask = TileImage.from(1, rect, rgbaToGrey((await readBitmap(b)).read({ x: 0, y: 0, w: rect.w, h: rect.h })));
-    a.close(); b.close();
+  async fillLayer({ picture, result, paste, rect }) {
+    const [a, b, sent] = await Promise.all([result, paste, picture].map(f => createImageBitmap(f, { premultiplyAlpha: 'none' })));
+    if (b.width !== rect.w || b.height !== rect.h || sent.width !== a.width || sent.height !== a.height) throw new Error('The pictures of this fill do not fit together.');
+    const mask = TileImage.from(1, rect, rgbaToGrey((await readBitmap(b)).read({ x: 0, y: 0, w: rect.w, h: rect.h })));
+    const image = layerImage(await readBitmap(sent), await readBitmap(a), mask, { rect, width: a.width, height: a.height });
+    a.close(); b.close(); sent.close();
     image.bounds(); mask.bounds();
     return { image, mask };
   },

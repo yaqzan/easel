@@ -4,6 +4,7 @@ import { insertAt, rasterLayer, type Doc } from '../../core/model';
 import { transformImage } from '../../core/resample';
 import { TileImage, type Pixels } from '../../core/tiles';
 import { toWorking, type Plan } from './crop';
+import { hideSeam } from './seam';
 
 /** The pixel work of a fill. All but withFill runs in the file worker. */
 
@@ -15,8 +16,14 @@ export function working(doc: Doc, plan: Plan, selection: Pixels): { picture: Pix
     if (a < 255) { for (let c = i; c < i + 3; c++) px[c] = 255 + (px[c] - 255) * a / 255; px[i + 3] = 255; }
   }
   const picture = transformImage(TileImage.from(4, rect, px), m, 'lanczos', undefined, rect).read(all);
-  // Lanczos would ring: faint selection where there is none.
-  return { picture, mask: transformImage(TileImage.from(1, rect, selection), m, 'bilinear', undefined, rect).read(all) };
+  return { picture, mask: smallMask(TileImage.from(1, rect, selection), plan) };
+}
+/** Lanczos would ring: faint selection where there is none. */
+const smallMask = (mask: TileImage, plan: Plan): Pixels => transformImage(mask, toWorking(plan), 'bilinear', undefined, plan.rect).read({ x: 0, y: 0, w: plan.width, h: plan.height });
+/** What becomes the layer: the result with its edge hidden, at document size and in its old place. */
+export function layerImage(sent: TileImage, result: TileImage, mask: TileImage, plan: Plan): TileImage {
+  const { rect, width, height } = plan, all = { x: 0, y: 0, w: width, h: height };
+  return unscaled(TileImage.from(4, all, hideSeam(sent.read(all), result.read(all), smallMask(mask, plan), width, height)), width, height, rect);
 }
 /** A result back at document size and in its old place. */
 export function unscaled(result: TileImage, width: number, height: number, r: Rect): TileImage {
