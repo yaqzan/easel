@@ -114,7 +114,10 @@ export function hideSeam(src: Pixels, raw: Pixels, mask: Pixels, width: number, 
   if (!top) return full;
   const box = (p: number) => ({ x0: Math.max(0, x0 - p), y0: Math.max(0, y0 - p), x1: Math.min(width, x1 + p), y1: Math.min(height, y1 + p) });
   // Drift near the edge runs up to about twice the usual one.
-  const [l, c0] = shift(src, raw, width, height, box(28)), light = SMALL + 2.5 * l, cast = SMALL + 2 * c0;
+  const [l, c0] = shift(src, raw, width, height, box(28));
+  // Models shift a picture by up to 19 on their own. This much was asked for, like "make it night".
+  if (l > 35) return full;
+  const light = SMALL + 2.5 * l, cast = SMALL + 2 * c0;
 
   // 1. The ring starts at the half-selected line: further out on a soft edge the model was hardly allowed to redraw.
   const cut = box(RING + 6), w = cut.x1 - cut.x0, h = cut.y1 - cut.y0, size = w * h, home = (i: number) => ((cut.y0 + Math.floor(i / w)) * width + cut.x0 + (i % w));

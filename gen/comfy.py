@@ -205,18 +205,14 @@ class ComfyEngine(Engine):
 
     def _ensure(self, run) -> None:
         """Wait until it answers. Starts one only when there is none at all: not ours, not one another app is starting."""
-        mine, looked, end, words = self._mine(), None, time.monotonic() + START_LIMIT, 'Starting the image engine'
+        mine, looked, end = self._mine(), None, time.monotonic() + START_LIMIT
         while not self._up():
-            run.phase(words)
+            run.phase('Starting the image engine')
             run.check()
             now = time.monotonic()
             if mine and self._mine() != mine:
-                if not self._refused():
-                    raise FillError('The image engine stopped while it was starting. Try again.')
-                mine, looked, words = None, now, 'Windows blocked the image engine. Trying again every minute'
+                raise FillError(self._died())
             if now > end:
-                if words.startswith('Windows'):
-                    raise FillError('Windows (Smart App Control) keeps blocking a part of the image engine. Try again later.')
                 if mine and not self._listening():
                     self._stop(mine)
                 raise FillError(f'The image engine did not start within {START_LIMIT // 60} minutes. Try again.')
@@ -229,13 +225,15 @@ class ComfyEngine(Engine):
                 looked = time.monotonic()
             run.sleep(2)
 
-    def _refused(self) -> bool:
-        """Did Windows refuse to load one of its files? Smart App Control asks a cloud service about each, and its answer
-        can change from one minute to the next."""
+    def _died(self) -> str:
         try:
-            return 'WinError 4551' in self.log.read_text('utf-8', 'replace')[-20000:]
+            last = self.log.read_text('utf-8', 'replace').rstrip().rsplit('\n', 1)[-1]
         except OSError:
-            return False
+            last = ''
+        log.error('stopped while starting: %s', last[-300:])
+        if 'WinError 4551' in last:
+            return 'Windows (Smart App Control) blocked a part of the image engine, so it can\'t start. Try again later.'
+        return 'The image engine stopped while it was starting. Try again.'
 
     # -- what jobs.py asks ---------------------------------------------------------------------------
     def _model_file(self, where: tuple, name: str) -> Path | None:

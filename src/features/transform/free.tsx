@@ -9,7 +9,7 @@ import { batch, signal } from '@preact/signals';
 import { implement } from '../../app/commands';
 import type { Session } from '../../app/session';
 import { notify, persisted, session, showExtras, withBusy } from '../../app/state';
-import { getTool, modal, redrawOverlay, registerOverlay, registerTool, toolId, type ToolEvent, type ViewXform } from '../../app/tools';
+import { borrowed, getTool, modal, redrawOverlay, registerOverlay, registerTool, toolId, type ToolEvent, type ViewXform } from '../../app/tools';
 import { xform } from '../../app/view';
 import { apply, boundsOfTransformed, contains, corners, IDENTITY, invert, mul, rectOfPoints, rotation, scaling, translation, type Mat3, type Point, type Rect } from '../../core/geom';
 import { activeLayer, activeLayers, docRect, groupLayer, mapLayers, rasterLayer, setImage, walk, type Doc, type Layer, type RasterLayer } from '../../core/model';
@@ -127,6 +127,8 @@ function begin(s: Session, m: Mode): boolean {
   warm();
   getTool(back)?.deactivate?.(s);
   batch(() => {
+    // Ctrl still down from Ctrl+T has brought up the move tool, but from here on it belongs to the handles.
+    borrowed.value = null;
     live.value = { s, base: s.committed.peek(), at: s.index.peek(), t, mode: m, back, undo: [], busy: false, editing: false };
     mode.value = m; toolId.value = TOOL;
     if (t.stage && t.stage.doc !== s.committed.peek()) s.preview(t.stage.doc);
@@ -235,7 +237,7 @@ function dragTo(e: ToolEvent): void {
     show(next); return;
   }
   let to = { x: g.grip.x + dx, y: g.grip.y + dy };
-  const keep = linked.peek() !== (e.shift || e.ctrl), from = apply(t0.A, ...xy(e.alt ? t0.ref : handlePoints(t0, box)[corner ? (i + 2) % 4 : 4 + ((i - 2) % 4)]));
+  const keep = !e.ctrl && linked.peek() !== e.shift, from = apply(t0.A, ...xy(e.alt ? t0.ref : handlePoints(t0, box)[corner ? (i + 2) % 4 : 4 + ((i - 2) % 4)]));
   if (upright(t0)) {
     to = { x: Math.round(to.x), y: Math.round(to.y) };
     const s = snapPoint(to, g.snap, scale, { x: corner || g.grip.x !== refDoc(t0).x, y: corner || g.grip.y !== refDoc(t0).y });
@@ -244,7 +246,9 @@ function dragTo(e: ToolEvent): void {
       const n = scaled(t0, box, i, to, { keep, centre: e.alt }), p = handlePoints(n, box)[i], at = apply(n.A, p.x, p.y), hit = snapPoint(at, g.snap, scale, { x: Math.abs(g.grip.x - from.x) > 0.5, y: Math.abs(g.grip.y - from.y) > 0.5 }), k = hit.hits[0];
       if (k) {
         const f = k.axis === 'x' ? (k.line.at - from.x) / (g.grip.x - from.x) : (k.line.at - from.y) / (g.grip.y - from.y);
-        if (Number.isFinite(f) && Math.abs(f) > 1e-3) { to = { x: from.x + (g.grip.x - from.x) * f, y: from.y + (g.grip.y - from.y) * f }; g.hits = [k]; }
+        const q = { x: from.x + (g.grip.x - from.x) * f, y: from.y + (g.grip.y - from.y) * f };
+        // On a wide, short box a line close by above can mean a long way sideways: that is no longer snapping.
+        if (Number.isFinite(f) && Math.abs(f) > 1e-3 && Math.hypot(q.x - at.x, q.y - at.y) <= 14 / scale) { to = q; g.hits = [k]; }
       }
     } else { to = s.p; g.hits = s.hits; }
   }

@@ -32,9 +32,10 @@ disk becomes a download. Hooks cover files only, not the clipboard. Chromium can
   the first fill after a start adds 30 s to a few minutes for loading.
 - Z-Image adds new things well and never sees what was there, so it can't recolour. Qwen changes what is there well, but
   doesn't stay inside the selection: a new object can be cut off at its edge. A generous selection helps.
-- `seam.ts` takes back drift in tone. A change of tone that was asked for and is as small as drift (under about 14 of
+- `seam.ts` takes back drift in tone. A change of tone that was asked for and is as small as drift (under about 20 of
   255, more when the model shifted the whole picture) looks the same to it and is mostly taken back too.
+  A new object that faint, touching the edge, can tint what is right next to it a little.
 - It can't mend what is cut in half at the edge: objects, shadows, wood grain.
 - Windows' Smart App Control can refuse a PyTorch file, and then the image engine can't start (seen 2026-12-23). The
-  server tries again every minute for 15 minutes, then says so.
+  fill says so. Which files pass is Windows' call and can change from day to day.
 - The picture is drawn at about 1 megapixel whatever the size of the selection, so big areas look soft.
