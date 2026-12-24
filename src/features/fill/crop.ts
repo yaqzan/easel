@@ -6,14 +6,19 @@ export interface Plan { /** Whole document pixels, inside the canvas. */ rect: R
 export interface Limits { maxPixels: number; multiple: number }
 
 /** Smallest crop worth sending, in document pixels, and what the models draw best. */
-const SMALLEST = 512, BEST_PIXELS = 1024 * 1024;
+const SMALLEST = 512, SMALLEST_CLOSE = 128, BEST_PIXELS = 1024 * 1024;
+/** How much of the crop's side the selection takes when something is asked for. Z-Image reads a prompt as a description
+ *  of the whole picture: "a small plant" in a corner of a room doesn't fit it, and it draws the empty table again. */
+const CLOSE = 2 / 3;
 
-/** The selection's bounds with enough around them to match light and texture. `sel` has to lie inside the canvas. */
-export function planFill(canvas: { width: number; height: number }, sel: Rect, { maxPixels, multiple }: Limits): Plan {
+/** The selection's bounds with enough around them to match light and texture: a close look when the prompt asks for
+ *  something, a wide one to carry on what is around it. `sel` has to lie inside the canvas. */
+export function planFill(canvas: { width: number; height: number }, sel: Rect, asked: boolean, { maxPixels, multiple }: Limits): Plan {
   const pad = Math.max(Math.max(canvas.width, canvas.height) / 16, (sel.w + sel.h) / 4);
   // Models like squares: the longer side gives up what it takes, but keeps half of its surroundings.
   const even = Math.min(Math.abs(sel.w - sel.h), pad);
-  const side = (len: number, other: number, most: number) => Math.min(most, Math.max(SMALLEST, Math.ceil(len + 2 * pad - (len > other ? even : 0))));
+  const close = asked ? Math.max(SMALLEST_CLOSE, Math.ceil(Math.max(sel.w, sel.h) / CLOSE)) : Infinity;
+  const side = (len: number, other: number, most: number) => Math.min(most, close, Math.max(SMALLEST, Math.ceil(len + 2 * pad - (len > other ? even : 0))));
   const w = side(sel.w, sel.h, canvas.width), h = side(sel.h, sel.w, canvas.height);
   // At an edge of the canvas the crop moves inwards rather than losing surroundings.
   const start = (at: number, len: number, size: number, most: number) => clamp(Math.floor(at + (len - size) / 2), 0, most - size);

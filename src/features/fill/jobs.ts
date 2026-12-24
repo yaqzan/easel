@@ -92,7 +92,7 @@ export async function send(s: Session, prompt: string, model: string, limits: St
   const d = s.committed.peek(), sel = d.selection?.bounds();
   if (!sel) return false;
   try {
-    const plan = planFill(d, sel, limits), { rect } = plan;
+    const plan = planFill(d, sel, !!prompt, limits), { rect } = plan;
     const selection = d.selection!.read(rect), whole = selection.every(v => v === 255), parts = await ask('fillParts', { doc: lean(d), plan, selection });
     const path = `jobs/${crypto.randomUUID()}`, job: NewJob = { prompt, model, ...parts, whole, rect, document: { name: s.name.peek(), width: d.width, height: d.height } };
     // The id is ours, so a second try after a dropped answer can't start the job twice.

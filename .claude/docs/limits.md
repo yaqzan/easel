@@ -32,10 +32,14 @@ disk becomes a download. Hooks cover files only, not the clipboard. Chromium can
   the first fill after a start adds 30 s to a few minutes for loading.
 - Z-Image adds new things well and never sees what was there, so it can't recolour. Qwen changes what is there well, but
   doesn't stay inside the selection: a new object can be cut off at its edge. A generous selection helps.
-- Z-Image can ignore the words and just carry the surroundings on: a small plant on an empty table never appeared in
-  4 of 4 tries, long or short prompt. Qwen drew it on the first (2026-12-23).
-- The graphics driver can reset mid-fill (nvlddmkm 153; seen once, with two browsers also drawing). The fill fails with
-  "The image engine stopped unexpectedly"; trying again worked.
+- Z-Image reads a prompt as a description of the whole picture it gets. In a wide crop "a small plant" next to a mug
+  doesn't fit, and it draws the empty table again (0 of 6 tries). So with a prompt the selection takes up two thirds of
+  the crop (`crop.ts`): 3 of 3, and nothing left out on any of the 13 spots tried at 60 to 75%. At half it still
+  failed. Weaker control, words before control, and a general hint in the prompt were worse or no help. The crop is
+  never under 128 px, so below about 64 px an object may still be left out (smallest tried: 80). Removing keeps the wide crop.
+- Qwen gets the same close crop: as good as the wide one in 6 comparisons (adding, recolouring, removing).
+- The graphics driver can reset mid-fill (nvlddmkm 153; 3 times in an evening of about 100 drawings). The fill fails
+  with "The image engine stopped unexpectedly"; trying again works.
 - `seam.ts` takes back drift in tone. A change of tone that was asked for and is as small as drift (under about 20 of
   255, more when the model shifted the whole picture) looks the same to it and is mostly taken back too.
   A new object that faint, touching the edge, can tint what is right next to it a little.

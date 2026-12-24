@@ -62,7 +62,7 @@ function Prompt({ s, n }: { s: Session; n: number }) {
     if (open.peek()?.s === s) close();
     notify('Working on it. You can keep editing.');
   };
-  const plan = st && planFill(d, b, st), problem = away.value ? AWAY : st && !model ? 'No model is installed yet.' : null;
+  const plan = st && planFill(d, b, !!text.trim(), st), problem = away.value ? AWAY : st && !model ? 'No model is installed yet.' : null;
   return (
     <div class="fill-bar" role="group" aria-label="Fill with a prompt" ref={box} inert={dialogs.value.length > 0} onPointerDown={e => e.stopPropagation()} onContextMenu={e => { if (e.target === field.current) e.stopPropagation(); }}
       onKeyDown={e => {
