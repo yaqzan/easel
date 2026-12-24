@@ -37,9 +37,12 @@ disk becomes a download. Hooks cover files only, not the clipboard. Chromium can
   the crop (`crop.ts`): 3 of 3, and nothing left out on any of the 13 spots tried at 60 to 75%. At half it still
   failed. Weaker control, words before control, and a general hint in the prompt were worse or no help. The crop is
   never under 128 px, so below about 64 px an object may still be left out (smallest tried: 80). Removing keeps the wide crop.
+  ComfyUI's fill control never gets the prompt, unlike its authors' code; an add-on that passed it on didn't help (one try).
 - Qwen gets the same close crop: as good as the wide one in 6 comparisons (adding, recolouring, removing).
 - The graphics driver can reset mid-fill (nvlddmkm 153; 3 times in an evening of about 100 drawings) and can take
   the image engine with it. The fill is then made again from the start, once (`_lost` in `gen/comfy.py`).
+- Another app that shares the ComfyUI can start one at the same moment as Easel: the check for a running copy takes about
+  2 s. From its source, the second copy ends itself when the port is taken; never seen happen.
 - `seam.ts` takes back drift in tone. A change of tone that was asked for and is as small as drift (under about 20 of
   255, more when the model shifted the whole picture) looks the same to it and is mostly taken back too.
   A new object that faint, touching the edge, can tint what is right next to it a little.
