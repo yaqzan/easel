@@ -36,6 +36,8 @@ disk becomes a download. Hooks cover files only, not the clipboard. Chromium can
   255, more when the model shifted the whole picture) looks the same to it and is mostly taken back too.
   A new object that faint, touching the edge, can tint what is right next to it a little.
 - It can't mend what is cut in half at the edge: objects, shadows, wood grain.
-- Windows' Smart App Control can refuse a PyTorch file, and then the image engine can't start (seen 2026-12-23). The
-  fill says so. Which files pass is Windows' call and can change from day to day.
+- Windows' Smart App Control can refuse a PyTorch file, and then the image engine can't start; the fill says so. It
+  trusts an unsigned file for 24 hours, then asks Microsoft again. On 2026-12-23 it refused `torch_python.dll` from
+  17:52 to at least 18:38 and accepted the same file by 21:53, nothing changed here. There is no exemption for one
+  file. Event 3118 in the CodeIntegrity log shows whether Microsoft was asked.
 - The picture is drawn at about 1 megapixel whatever the size of the selection, so big areas look soft.
