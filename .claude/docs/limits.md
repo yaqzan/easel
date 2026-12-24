@@ -38,8 +38,8 @@ disk becomes a download. Hooks cover files only, not the clipboard. Chromium can
   failed. Weaker control, words before control, and a general hint in the prompt were worse or no help. The crop is
   never under 128 px, so below about 64 px an object may still be left out (smallest tried: 80). Removing keeps the wide crop.
 - Qwen gets the same close crop: as good as the wide one in 6 comparisons (adding, recolouring, removing).
-- The graphics driver can reset mid-fill (nvlddmkm 153; 3 times in an evening of about 100 drawings). The fill fails
-  with "The image engine stopped unexpectedly"; trying again works.
+- The graphics driver can reset mid-fill (nvlddmkm 153; 3 times in an evening of about 100 drawings) and can take
+  the image engine with it. The fill is then made again from the start, once (`_lost` in `gen/comfy.py`).
 - `seam.ts` takes back drift in tone. A change of tone that was asked for and is as small as drift (under about 20 of
   255, more when the model shifted the whole picture) looks the same to it and is mostly taken back too.
   A new object that faint, touching the edge, can tint what is right next to it a little.

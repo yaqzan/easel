@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
+from typing import NoReturn
 
 from . import CONFIG, STATE, Cancelled, FillError, Requeue, system
 from .engine import Engine
@@ -284,9 +285,7 @@ class ComfyEngine(Engine):
         if not prompt:
             self._ensure(run)
         elif not self._remembers(run, prompt):  # the server was restarted, and ComfyUI too
-            if run.job['retried']:
-                raise FillError('The image engine lost this fill twice. Try again.')
-            raise Requeue
+            self._lost(run)
         progress = Progress(*self.at, prompt or str(uuid.uuid4()))
         progress.start()
         try:
@@ -297,13 +296,21 @@ class ComfyEngine(Engine):
             self._cancel(progress.client)
             raise
         except Gone:
-            raise FillError('The image engine stopped unexpectedly. Try again.') from None
+            self._lost(run)
         except Slow as e:
             log.warning('fill %s: %s', run.job['id'], e)
             raise FillError('The image engine stopped answering. Try again.') from None
         finally:
             self.used = time.monotonic()
             progress.close()
+
+    @staticmethod
+    def _lost(run) -> NoReturn:
+        """The engine died with this fill in it, most often because the graphics driver was reset. Made again once."""
+        log.warning('fill %s: the engine is gone, %s', run.job['id'], 'for the second time' if run.job['retried'] else 'making it again')
+        if run.job['retried']:
+            raise FillError('The image engine stopped twice while making this. Try again.') from None
+        raise Requeue from None
 
     def _remembers(self, run, prompt: str) -> bool:
         end = time.monotonic() + STALL
