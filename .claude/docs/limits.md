@@ -32,6 +32,10 @@ disk becomes a download. Hooks cover files only, not the clipboard. Chromium can
   the first fill after a start adds 30 s to a few minutes for loading.
 - Z-Image adds new things well and never sees what was there, so it can't recolour. Qwen changes what is there well, but
   doesn't stay inside the selection: a new object can be cut off at its edge. A generous selection helps.
+- Z-Image can ignore the words and just carry the surroundings on: a small plant on an empty table never appeared in
+  4 of 4 tries, long or short prompt. Qwen drew it on the first (2026-12-23).
+- The graphics driver can reset mid-fill (nvlddmkm 153; seen once, with two browsers also drawing). The fill fails with
+  "The image engine stopped unexpectedly"; trying again worked.
 - `seam.ts` takes back drift in tone. A change of tone that was asked for and is as small as drift (under about 20 of
   255, more when the model shifted the whole picture) looks the same to it and is mostly taken back too.
   A new object that faint, touching the edge, can tint what is right next to it a little.
