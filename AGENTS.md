@@ -16,8 +16,8 @@ gitignored. No machine paths or personal data in tracked files.
 
 - `node tests/parity.mjs [url]`: GL against CPU compositor; run it after touching compositing, adjustments or styles.
 - **Deploy = `npm run build`**: Caddy serves `dist/` on 127.0.0.1:5009, the change is live at once.
-  `server.ps1 start|status|logs -Service easel` (web + tunnel); "Easel Watchdog" task every 5 min
-  (`ops/windows/install-tasks.ps1 -Controller <server.ps1>`).
+  `server.ps1 start|status|logs -Service easel` (web + tunnel). This machine's shared "Sites Watchdog"
+  task (`C:\Development\Spore\ops\sites_watchdog.ps1`) restarts them; don't register `ops/windows/watchdog.ps1` here.
 
 ## How it fits together
 
