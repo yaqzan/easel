@@ -1,7 +1,7 @@
 /**
  * Settings for whoever hosts this copy of Easel. Read once, before Easel starts; if it can't be read, Easel
  * doesn't start, so a typo can't switch your rules off. Nothing is set here by default.
- * Every option, with examples: README, "Rules for your own copy".
+ * Every option, with examples: docs/embedding.md, "Rules for your own copy".
  *
  * @type {import('./embed').Config}
  */

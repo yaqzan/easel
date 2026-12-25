@@ -5,7 +5,7 @@
  *   const easel = await mountEasel(document.querySelector('#editor'), { save: async file => upload(file) });
  *   await easel.open({ data: blob, name: 'photo.psd', id: '42' });
  *
- * Types and the full contract: embed.d.ts. Guide: README, "Use Easel in your own app".
+ * Types and the full contract: embed.d.ts. Guide: docs/embedding.md.
  */
 const VERSION = 1, HOOKS = ['beforeSave', 'save', 'onChange'], CALLS = ['open', 'place', 'read', 'save', 'close', 'documents'];
 
