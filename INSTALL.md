@@ -53,8 +53,7 @@ In PowerShell that is `(Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4173
 http://127.0.0.1:4173 and drop a picture on the window. Port taken? Change `--port`.
 
 To use Easel on this computer now and then, this is all you need. To change its code, run `npm run dev` instead, which
-serves the source at http://127.0.0.1:5179 (another port: `npm run dev -- --port <n>`). The first time, it reloads the
-page a few seconds after you open a picture, and the picture closes. Open it again.
+serves the source at http://127.0.0.1:5179 (another port: `npm run dev -- --port <n>`).
 
 ## 3. Optional: host it
 
@@ -104,8 +103,7 @@ editor. Their pictures stay on their own computer, because Easel has no uploads.
 
 `ops/windows/install-tasks.ps1` registers a scheduled task, "Easel Watchdog". Every 5 minutes and at logon it checks the
 Caddy server, the tunnel if `ops/cloudflared-config.yml` exists, and the fill server if `gen/config.json` exists, and
-starts what is down. It needs `ops/easel.caddy` from step 3 and `caddy` on the PATH. The folder's path must not have a
-space in it.
+starts what is down. It needs `ops/easel.caddy` from step 3 and `caddy` on the PATH.
 
 **Ask user** first, since this changes their computer outside the folder:
 
@@ -154,8 +152,7 @@ use a bookmark, because the server refuses links from other websites. Don't host
 
 [docs/embedding.md](docs/embedding.md) is the manual. To see it work first, run `npm run dev` and open
 http://localhost:5179/examples/host.html. Use `localhost` here, so that the example app and Easel count as two different
-sites. It shows a small picture library beside the editor, and Save puts the picture back in the library. On a fresh copy
-the page reloads once, a few seconds after you open the first picture. Open it again.
+sites. It shows a small picture library beside the editor, and Save puts the picture back in the library.
 
 If the app and Easel have different addresses, Easel's server has to allow it. In `ops/easel.caddy`, add the app's address
 after `frame-ancestors 'self'`, like `frame-ancestors 'self' https://app.example.com`, and restart Caddy. **Ask user** for

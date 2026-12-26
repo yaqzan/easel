@@ -16,7 +16,7 @@ $watchdog = Join-Path $PSScriptRoot 'watchdog.ps1'
 $vbs = Join-Path $PSScriptRoot 'hidden_run.vbs'
 if ($Controller -and -not (Test-Path $Controller)) { throw "controller not found at $Controller" }
 
-function Quote([string[]]$parts) { ($parts | ForEach-Object { "`"$_`"" }) -join ' ' }
+function Quote([string[]]$parts) { ($parts | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' ' }
 
 # Only non-default args, so the command stays under schtasks' 261-char /tr limit.
 $wdArgs = @()
@@ -24,7 +24,7 @@ if ($Port -ne 5009) { $wdArgs += @('-Port', $Port) }
 if ($Tunnel -ne 'easel') { $wdArgs += @('-Tunnel', $Tunnel) }
 if ($Caddy -ne 'caddy') { $wdArgs += @('-Caddy', $Caddy) }
 if ($Controller) { $wdArgs += @('-Controller', (Resolve-Path $Controller).Path) }
-$wdLine = "//B //Nologo `"$vbs`" " + (Quote (@('powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $watchdog) + $wdArgs))
+$wdLine = '//B //Nologo ' + (Quote (@($vbs, 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $watchdog) + $wdArgs))
 
 try {
     $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument $wdLine
@@ -42,7 +42,9 @@ try {
     Write-Host 'Registered task: Easel Watchdog (every 5 min + at logon)'
 } catch {
     Write-Host "Register-ScheduledTask failed ($($_.Exception.Message.Trim())) - falling back to schtasks"
-    schtasks /create /tn "Easel Watchdog" /sc minute /mo 5 /tr "wscript.exe $wdLine" /f
-    if ($LASTEXITCODE -ne 0) { throw "schtasks fallback failed with exit code $LASTEXITCODE" }
+    # Start-Process, because PowerShell 5.1 drops the inner quotes when it calls schtasks itself.
+    $tr = "wscript.exe $wdLine" -replace '"', '\"'
+    $p = Start-Process schtasks.exe -ArgumentList "/create /tn `"Easel Watchdog`" /sc minute /mo 5 /tr `"$tr`" /f" -NoNewWindow -Wait -PassThru
+    if ($p.ExitCode -ne 0) { throw "schtasks fallback failed with exit code $($p.ExitCode)" }
     Write-Host 'Registered task: Easel Watchdog (every 5 min, current user)'
 }

@@ -53,11 +53,12 @@ function Test-Tunnel {
 
 function Start-Piece {
     param([string]$Svc)
+    # Start-Process doesn't quote arguments, so a path with a space in it needs its own quotes.
     if ($Controller) {
         Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass',
-            '-File', $Controller, 'start', '-Service', $Svc -WindowStyle Hidden -Wait
+            '-File', "`"$Controller`"", 'start', '-Service', $Svc -WindowStyle Hidden -Wait
     } elseif ($Svc -eq 'easel-web') {
-        Start-Process $Caddy -ArgumentList 'run', '--config', (Join-Path $Root 'ops\easel.caddy'), '--adapter', 'caddyfile' `
+        Start-Process $Caddy -ArgumentList 'run', '--config', "`"$(Join-Path $Root 'ops\easel.caddy')`"", '--adapter', 'caddyfile' `
             -WorkingDirectory $Root -WindowStyle Hidden `
             -RedirectStandardOutput (Join-Path $LogDir 'app.log') -RedirectStandardError (Join-Path $LogDir 'app.err.log')
     } elseif ($Svc -eq 'easel-gen') {
@@ -65,7 +66,7 @@ function Start-Piece {
             -WorkingDirectory $Root -WindowStyle Hidden `
             -RedirectStandardOutput (Join-Path $LogDir 'gen.log') -RedirectStandardError (Join-Path $LogDir 'gen.err.log')
     } else {
-        Start-Process cloudflared -ArgumentList 'tunnel', '--config', $TunnelConfig, 'run', $Tunnel `
+        Start-Process cloudflared -ArgumentList 'tunnel', '--config', "`"$TunnelConfig`"", 'run', $Tunnel `
             -WorkingDirectory $Root -WindowStyle Hidden `
             -RedirectStandardOutput (Join-Path $LogDir 'tunnel.log') -RedirectStandardError (Join-Path $LogDir 'tunnel.err.log')
     }
