@@ -13,6 +13,9 @@ import { clock, detail, short, title, unfinished } from './words';
 /** Notes the person closed. The fill itself stays in the list. */
 const closed = signal<ReadonlySet<string>>(new Set());
 
+/** Saved as a PSD and opened again, it is still the same picture. */
+const stem = (name: string) => name.replace(/\.[^.]*$/, '');
+
 /** What is happening to a fill, said on the picture where it will go. */
 export function Live() {
   // Only fills seen at work by this page: older ones wait in the list.
@@ -20,11 +23,11 @@ export function Live() {
   for (const j of list) if (unfinished(j)) seen.current.add(j.id);
   if (!s) return null;
   const d = s.committed.value, name = s.name.value, open = sessions.value;
-  // The document a fill was sent from; after a reload, or once that one is closed, one with the same name and size.
+  // The document a fill was sent from; after a reload, or once that one is closed, one with the same name (extension aside) and size.
   const here = (j: Job) => {
     const from = origin.get(j.id);
     if (from != null && open.some(x => x.id === from)) return from === s.id;
-    if (j.document.name !== name || j.document.width !== d.width || j.document.height !== d.height) return false;
+    if (stem(j.document.name) !== stem(name) || j.document.width !== d.width || j.document.height !== d.height) return false;
     origin.set(j.id, s.id);
     return true;
   };
