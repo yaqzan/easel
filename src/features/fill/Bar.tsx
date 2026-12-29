@@ -3,9 +3,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { dialogs } from '../../app/dialogs';
 import type { Session } from '../../app/session';
 import { notify, persisted, session } from '../../app/state';
-import { ready } from '../../app/tools';
+import { getTool, modal, ready, toolId } from '../../app/tools';
 import { stageSize, xform } from '../../app/view';
 import { clamp, corners, rectOfPoints } from '../../core/geom';
+import { drawing } from '../select/ants';
 import { isSoft, planFill } from './crop';
 import { AWAY, away, loadStatus, send, status } from './jobs';
 import { usual } from './words';
@@ -24,13 +25,49 @@ effect(() => { const o = open.value; if (o && (session.value !== o.s || !o.s.com
 
 export function Bar() {
   const o = open.value;
-  return o && <Prompt key={o.s.id} s={o.s} n={o.n} />;
+  return o ? <Prompt key={o.s.id} s={o.s} n={o.n} /> : <Offer />;
 }
 
 const GAP = 10, EDGE = 8;
+/** Under the selection, above it when there is no room, and always all of it on screen. */
+function useAtSelection(s: Session | null) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current, b = s?.committed.peek().selection?.bounds();
+    if (!s || !el || !b) return;
+    const view = xform(s.view.peek(), stageSize.peek()), w = el.offsetWidth, h = el.offsetHeight, r = rectOfPoints(corners(b).map(p => view.toScreen(p.x, p.y))), under = r.y + r.h + GAP, over = r.y - GAP - h;
+    el.style.left = `${clamp(r.x + (r.w - w) / 2, EDGE, Math.max(EDGE, view.w - w - EDGE))}px`;
+    el.style.top = `${clamp(under + h + EDGE <= view.h || over < EDGE ? under : over, EDGE, Math.max(EDGE, view.h - h - EDGE))}px`;
+  });
+  return box;
+}
+
+/** The same tools whose right click has a selection menu. */
+const SELECTING = new Set(['marquee', 'lasso', 'wand']);
+/** A button at the selection that opens the prompt, so it can be found without the menus. Out of the way while the pointer is down on the canvas. */
+function Offer() {
+  const s = session.value, [down, setDown] = useState(false);
+  const show = !!s && !down && !drawing.value && !modal.value && !dialogs.value.length && !s.quickMask.value && s.doc.value === s.committed.value
+    && SELECTING.has(getTool(toolId.value)?.group ?? '') && !!s.committed.value.selection?.bounds();
+  if (show) { s.view.value; stageSize.value; } // Follows pan, zoom and resize.
+  const box = useAtSelection(show ? s : null);
+  useEffect(() => {
+    const press = (e: PointerEvent) => { const t = e.target as Element; if (t.closest('.stage') && !t.closest('.fill-offer')) setDown(true); }, lift = () => setDown(false);
+    addEventListener('pointerdown', press, true); addEventListener('pointerup', lift, true); addEventListener('pointercancel', lift, true);
+    return () => { removeEventListener('pointerdown', press, true); removeEventListener('pointerup', lift, true); removeEventListener('pointercancel', lift, true); };
+  }, []);
+  if (!show) return null;
+  return (
+    <div class="fill-offer" ref={box} onPointerDown={e => e.stopPropagation()}>
+      <button type="button" class="k-btn" title="Fill the selection with a prompt (Alt+G)" onClick={() => openBar(s)}>Fill with a Prompt</button>
+    </div>
+  );
+}
+
 function Prompt({ s, n }: { s: Session; n: number }) {
-  const box = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null), [text, setText] = useState(prompts.get(s) ?? ''), [sending, setSending] = useState(false);
-  const d = s.committed.value, b = d.selection?.bounds(), st = status.value, view = xform(s.view.value, stageSize.value);
+  const box = useAtSelection(s), field = useRef<HTMLInputElement>(null), [text, setText] = useState(prompts.get(s) ?? ''), [sending, setSending] = useState(false);
+  const d = s.committed.value, b = d.selection?.bounds(), st = status.value;
+  s.view.value; stageSize.value; // Follows pan, zoom and resize.
   const model = st?.models.find(m => m.ready && m.id === chosen.value) ?? st?.models.find(m => m.ready);
   const close = () => { open.value = null; };
 
@@ -44,13 +81,6 @@ function Prompt({ s, n }: { s: Session; n: number }) {
     addEventListener('keydown', esc);
     return () => { clearInterval(retry); removeEventListener('keydown', esc); };
   }, []);
-  // Under the selection, above it when there is no room, and always all of it on screen.
-  useLayoutEffect(() => {
-    if (!b) return;
-    const el = box.current!, w = el.offsetWidth, h = el.offsetHeight, r = rectOfPoints(corners(b).map(p => view.toScreen(p.x, p.y))), under = r.y + r.h + GAP, over = r.y - GAP - h;
-    el.style.left = `${clamp(r.x + (r.w - w) / 2, EDGE, Math.max(EDGE, view.w - w - EDGE))}px`;
-    el.style.top = `${clamp(under + h + EDGE <= view.h || over < EDGE ? under : over, EDGE, Math.max(EDGE, view.h - h - EDGE))}px`;
-  });
   if (!b) return null;
 
   const go = async () => {

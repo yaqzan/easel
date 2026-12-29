@@ -1,4 +1,4 @@
-import { effect } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import type { Session } from '../../app/session';
 import { session, showExtras } from '../../app/state';
 import { redrawOverlay, registerOverlay, type ViewXform } from '../../app/tools';
@@ -75,7 +75,9 @@ export const antsState = { dx: 0, dy: 0, hidden: false };
 /** What an unfinished selection tool draws. Drawn even while Space or Ctrl borrows another tool. */
 export interface Live { s: Session; draw(g: CanvasRenderingContext2D, v: ViewXform): void }
 export const live = { current: null as Live | null };
-export function setLive(l: Live | null): void { live.current = l; syncTimer(); redrawOverlay(); }
+/** A shape or stroke is unfinished. A polygonal or magnetic lasso stays so between clicks, with no button down. */
+export const drawing = signal(false);
+export function setLive(l: Live | null): void { live.current = l; drawing.value = !!l; syncTimer(); redrawOverlay(); }
 
 registerOverlay(20, (g, v, s) => {
   const sel = s.doc.peek().selection;
