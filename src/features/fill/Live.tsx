@@ -18,7 +18,7 @@ const stem = (name: string) => name.replace(/\.[^.]*$/, '');
 
 /** What is happening to a fill, said on the picture where it will go. */
 export function Live() {
-  // Only fills seen at work by this page: older ones wait in the list.
+  // A failure is only news to a page that saw it at work. A result not added yet shows also after a reload.
   const seen = useRef(new Set<string>()), s = session.value, list = jobs.value;
   for (const j of list) if (unfinished(j)) seen.current.add(j.id);
   if (!s) return null;
@@ -33,8 +33,8 @@ export function Live() {
   };
   // The list is newest first: a failure that was tried again is old news.
   const retried = (j: Job, i: number) => list.slice(0, i).some(k => k.document.name === j.document.name && k.rect.x === j.rect.x && k.rect.y === j.rect.y && k.rect.w === j.rect.w && k.rect.h === j.rect.h);
-  const mine = list.filter((j, i) => seen.current.has(j.id) && !closed.value.has(j.id) && here(j)
-    && (unfinished(j) || (j.state === 'failed' && !retried(j, i)) || (j.state === 'done' && !added.value.includes(j.id))));
+  const mine = list.filter((j, i) => !closed.value.has(j.id) && here(j)
+    && (unfinished(j) || (j.state === 'failed' && seen.current.has(j.id) && !retried(j, i)) || (j.state === 'done' && !added.value.includes(j.id))));
   if (!mine.length) return null;
   const view = xform(s.view.value, stageSize.value);
   return (
