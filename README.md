@@ -89,9 +89,9 @@ If you host Easel without a second app, `easel.config.js` takes the same hooks. 
 ## Fill with a prompt
 
 Select an area, click "Fill with a Prompt" under it (or press Alt+G), say what should be there, and carry on editing.
-The fill is made in the background by an image model on your own PC, which can take minutes on an older card. When
-it's ready, "Add as layer" puts it above your picture as a normal layer with your selection as its mask. With nothing
-typed, it removes what is there.
+The fill is made in the background by an image model on your own PC, which can take minutes on an older card.
+Meanwhile the area shimmers, and a note on it says what is happening. When it's ready, "Add as layer" puts it above
+your picture as a normal layer with your selection as its mask. With nothing typed, it removes what is there.
 
 It needs Windows, an NVIDIA card, [ComfyUI](https://github.com/Comfy-Org/ComfyUI) with about 14 GB of model files, and
 Easel's small job server. Only the area around your selection is handed over, only to that server on your own PC, and

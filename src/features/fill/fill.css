@@ -2,6 +2,12 @@
 .fill-bar>div{display:flex;align-items:center;gap:6px}.fill-bar input{width:300px;min-width:90px;flex:1 1 auto;height:26px}.fill-bar select{height:26px;min-width:60px;max-width:210px;flex:0 1 auto}.fill-bar .k-btn{height:26px;min-width:66px}
 .fill-bar p{margin:6px 2px 0;color:var(--dim)}.fill-bar .bad,.fill-panel .bad{color:#ff9b8e}
 .fill-offer{position:absolute;z-index:25;cursor:default}.fill-offer .k-btn{height:26px;box-shadow:0 4px 14px #000a}
+.fill-live{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:24}
+.fill-area{position:absolute;left:0;top:0;transform-origin:0 0;mask-mode:luminance;mask-size:100% 100%;background:linear-gradient(100deg,#2680eb40 30%,#fff9 50%,#2680eb40 70%) 0 0/300% 100%;animation:fill-sweep 2s linear infinite}
+.fill-note{position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:440px;padding:7px 8px 7px 10px;background:var(--panel);border:1px solid var(--accent);border-radius:5px;box-shadow:0 8px 26px #000a;cursor:default;pointer-events:auto}
+.fill-note>div{display:flex;align-items:center;gap:8px}.fill-note b{white-space:nowrap}.fill-note span{font-variant-numeric:tabular-nums}.fill-note .bad{color:#ff9b8e}.fill-note .k-btn{height:24px;flex:none}
+.fill-note i{display:block;height:4px;margin-top:6px;overflow:hidden;background:var(--field);border-radius:2px}.fill-note u{display:block;height:100%;background:var(--accent)}.fill-note i.loop u{width:30%;animation:fill-loop 1.4s ease-in-out infinite}
+@keyframes fill-sweep{from{background-position:100% 0}to{background-position:-50% 0}}@keyframes fill-loop{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
 .fill-status{position:relative;order:1;margin-left:auto;flex:none}
 .fill-status>button{height:18px;padding:0 8px;background:var(--field);border:1px solid var(--edge);border-radius:9px;font-variant-numeric:tabular-nums}.fill-status>button:hover{background:var(--hover)}
 .fill-status>button.fresh{background:var(--accent);border-color:var(--accent);color:#fff}

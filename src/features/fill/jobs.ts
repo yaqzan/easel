@@ -87,6 +87,8 @@ function changed(j: Job): void {
 
 // ---- changing ------------------------------------------------------------------------------------
 
+/** Which open document a fill came from, so that a rename (Save As) doesn't lose track of it. */
+export const origin = new Map<string, Session['id']>();
 /** Send the selected area of a document as it is now. False, and says why, when that failed. */
 export async function send(s: Session, prompt: string, model: string, limits: Status): Promise<boolean> {
   const d = s.committed.peek(), sel = d.selection?.bounds();
@@ -94,14 +96,19 @@ export async function send(s: Session, prompt: string, model: string, limits: St
   try {
     const plan = planFill(d, sel, !!prompt, limits), { rect } = plan;
     const selection = d.selection!.read(rect), whole = selection.every(v => v === 255), parts = await ask('fillParts', { doc: lean(d), plan, selection });
-    const path = `jobs/${crypto.randomUUID()}`, job: NewJob = { prompt, model, ...parts, whole, rect, document: { name: s.name.peek(), width: d.width, height: d.height } };
+    const id = crypto.randomUUID(), path = `jobs/${id}`, job: NewJob = { prompt, model, ...parts, whole, rect, document: { name: s.name.peek(), width: d.width, height: d.height } };
+    origin.set(id, s.id);
     // The id is ours, so a second try after a dropped answer can't start the job twice.
     changed(await call<Job>(path, 'PUT', job).catch(async e => { if (!(e instanceof NoAnswer)) throw e; await new Promise(r => setTimeout(r, 1000)); return call<Job>(path, 'PUT', job); }));
     return true;
   } catch (e) { tell(e); return false; }
 }
 export const cancel = (j: Job): Promise<void> => call<Job>(`jobs/${j.id}/cancel`, 'POST').then(changed, tell);
-export const again = (j: Job, model = j.model): Promise<void> => call<Job>(`jobs/${j.id}/again`, 'POST', { id: crypto.randomUUID(), model }).then(changed, tell);
+export const again = (j: Job, model = j.model): Promise<void> => {
+  const id = crypto.randomUUID(), from = origin.get(j.id);
+  if (from != null) origin.set(id, from);
+  return call<Job>(`jobs/${j.id}/again`, 'POST', { id, model }).then(changed, tell);
+};
 export const remove = (j: Job): Promise<void> => call(`jobs/${j.id}`, 'DELETE').then(() => { take(jobs.peek().filter(x => x.id !== j.id)); void look(); }, tell);
 
 // ---- collecting ----------------------------------------------------------------------------------

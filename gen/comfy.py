@@ -6,6 +6,7 @@ started by mistake can take the whole PC down, and it can die or hang in the mid
 import base64
 import json
 import logging
+import math
 import os
 import socket
 import struct
@@ -267,7 +268,8 @@ class ComfyEngine(Engine):
         except (Gone, urllib.error.HTTPError):
             pass
         used, limit = system.commit()
-        return 'Waiting for memory' if (self.latest is None or not self._mine()) and used + NEEDS > MEMORY_LINE * limit else None
+        short = used + NEEDS - MEMORY_LINE * limit
+        return f'Waiting for memory: free {math.ceil(short / 2 ** 30)} GB more' if (self.latest is None or not self._mine()) and short > 0 else None
 
     def idle(self):
         try:

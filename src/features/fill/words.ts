@@ -7,7 +7,7 @@ export const short = (text: string, most = 60): string => (text.length > most ? 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 const span = (seconds: number): string => (seconds < 55 ? `${Math.max(1, Math.ceil(seconds / 10)) * 10}\u00a0s` : `${Math.round(seconds / 60)}\u00a0min`);
-const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 /** The usual time from here: shorter when the model is still loaded. */
 export function usual(m: Model, loaded: string | null): string {

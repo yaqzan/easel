@@ -9,6 +9,7 @@ import { clamp, corners, rectOfPoints } from '../../core/geom';
 import { drawing } from '../select/ants';
 import { isSoft, planFill } from './crop';
 import { AWAY, away, loadStatus, send, status } from './jobs';
+import { Live } from './Live';
 import { usual } from './words';
 
 /** The prompt at the selection. Not a dialog: everything else keeps working around it. */
@@ -25,7 +26,7 @@ effect(() => { const o = open.value; if (o && (session.value !== o.s || !o.s.com
 
 export function Bar() {
   const o = open.value;
-  return o ? <Prompt key={o.s.id} s={o.s} n={o.n} /> : <Offer />;
+  return <><Live />{o ? <Prompt key={o.s.id} s={o.s} n={o.n} /> : <Offer />}</>;
 }
 
 const GAP = 10, EDGE = 8;
@@ -52,7 +53,7 @@ function Offer() {
   if (show) { s.view.value; stageSize.value; } // Follows pan, zoom and resize.
   const box = useAtSelection(show ? s : null);
   useEffect(() => {
-    const press = (e: PointerEvent) => { const t = e.target as Element; if (t.closest('.stage') && !t.closest('.fill-offer')) setDown(true); }, lift = () => setDown(false);
+    const press = (e: PointerEvent) => { const t = e.target as Element; if (t.closest('.stage') && !t.closest('.fill-offer,.fill-live')) setDown(true); }, lift = () => setDown(false);
     addEventListener('pointerdown', press, true); addEventListener('pointerup', lift, true); addEventListener('pointercancel', lift, true);
     return () => { removeEventListener('pointerdown', press, true); removeEventListener('pointerup', lift, true); removeEventListener('pointercancel', lift, true); };
   }, []);
