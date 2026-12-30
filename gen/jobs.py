@@ -64,13 +64,21 @@ def _new(body: dict) -> tuple[dict, dict]:
             sizes[name] = png_size(pictures[name])
         except (TypeError, ValueError, binascii.Error):
             raise Refused(400, 'One of the pictures is not a PNG.') from None
+    if body.get('reference') is not None:
+        try:
+            pictures['reference'] = base64.b64decode(body['reference'], validate=True)
+            rw, rh = png_size(pictures['reference'])
+        except (TypeError, ValueError, binascii.Error):
+            raise Refused(400, 'The reference photo is not a PNG.') from None
+        if not rw or not rh or rw * rh > MAX_PIXELS:
+            raise Refused(400, 'The reference photo has a size the model cannot work with.')
     pw, ph = sizes['picture']
     if sizes['mask'] != (pw, ph) or sizes['paste'] != (w, h):
         raise Refused(400, 'The pictures do not fit together.')
     if not pw or not ph or pw % MULTIPLE or ph % MULTIPLE or pw * ph > MAX_PIXELS:
         raise Refused(400, 'The picture has a size the model cannot work with.')
     name = re.sub(r'[\x00-\x1f\x7f]', ' ', doc['name'])[:200]
-    return {'prompt': prompt, 'whole': body.get('whole') is True, 'rect': {'x': x, 'y': y, 'w': w, 'h': h},
+    return {'prompt': prompt, 'whole': body.get('whole') is True, 'reference': 'reference' in pictures, 'rect': {'x': x, 'y': y, 'w': w, 'h': h},
             'document': {'name': name, 'width': width, 'height': height}}, pictures
 
 
@@ -85,6 +93,9 @@ class Run:
 
     def mask(self) -> bytes:
         return (self._jobs.folder(self.job) / 'mask.png').read_bytes()
+
+    def reference(self) -> bytes:
+        return (self._jobs.folder(self.job) / 'reference.png').read_bytes()
 
     def phase(self, words: str) -> None:
         self.job['phase'] = words
@@ -132,6 +143,10 @@ class Jobs:
         with self.lock:
             return [self.show(j) for j in sorted(self.jobs.values(), key=lambda j: -j['created'])]
 
+    def _usual(self, job: dict) -> dict:
+        """How long fills like this one took. A second picture to read makes them slower, so those count apart."""
+        return self.times.setdefault(job['model'] + ('+reference' if job.get('reference') else ''), {})
+
     def show(self, job: dict) -> dict:
         """A job the way contract.ts has it."""
         with self.lock:
@@ -139,9 +154,9 @@ class Jobs:
             estimate = None
             if job['state'] in UNFINISHED:
                 warm = job['warm'] if job['state'] == 'working' else (ahead[-1]['model'] if ahead else self.engine.loaded) == job['model']
-                times = self.times.get(job['model'], {}).get('warm' if warm else 'cold')
+                times = self._usual(job).get('warm' if warm else 'cold')
                 estimate = round(statistics.median(times)) if times else None
-            return {**{k: job[k] for k in SHOWN}, 'ahead': len(ahead), 'estimate': estimate}
+            return {**{k: job[k] for k in SHOWN}, 'reference': bool(job.get('reference')), 'ahead': len(ahead), 'estimate': estimate}
 
     def put(self, id: str, body: dict) -> dict:
         with self.lock:
@@ -156,8 +171,9 @@ class Jobs:
             if new in self.jobs:
                 return self.show(self.jobs[new])
             job = self._get(id)
-            pictures = {n: (self.folder(job) / f'{n}.png').read_bytes() for n in PICTURES}
-            return self._add(new, body.get('model') or job['model'], {k: job.get(k) for k in ('prompt', 'rect', 'document', 'whole')}, pictures)
+            names = (*PICTURES, 'reference') if job.get('reference') else PICTURES
+            pictures = {n: (self.folder(job) / f'{n}.png').read_bytes() for n in names}
+            return self._add(new, body.get('model') or job['model'], {k: job.get(k) for k in ('prompt', 'rect', 'document', 'whole', 'reference')}, pictures)
 
     def cancel(self, id: str) -> dict:
         with self.lock:
@@ -201,6 +217,8 @@ class Jobs:
             raise Refused(400, 'There is no such model.')
         if not found['ready']:
             raise Refused(409, f'{found["name"]} can\'t be used yet: some of its files are missing.')
+        if fields.get('reference') and not found.get('reference'):
+            raise Refused(400, f'{found["name"]} can\'t use a reference photo. Pick another model.')
         with self.lock:
             if id in self.jobs:  # the same request, twice at once
                 return self.show(self.jobs[id])
@@ -300,7 +318,7 @@ class Jobs:
                 change()
 
     def _time(self, job: dict) -> None:
-        kinds = self.times.setdefault(job['model'], {})
+        kinds = self._usual(job)
         kind = 'warm' if job['warm'] else 'cold'
         kinds[kind] = [*kinds.get(kind, []), round(job['finished'] - job['started'], 1)][-10:]
         write_json(self.times_file, self.times)

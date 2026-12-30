@@ -27,7 +27,8 @@ but can't be picked.
 
 - **Z-Image** draws what you describe ("a glass vase with yellow tulips"). It's best for adding something new. Its
   licence, Apache 2.0, allows any use.
-- **Qwen** follows orders about what is already there ("make the spacebar teal"). Its
+- **Qwen** follows orders about what is already there ("make the spacebar teal"). It's the only one that can also look at
+  a reference photo. Its
   [licence](https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE) allows non-commercial use only.
 
 Put each file in the folder shown, under ComfyUI's `models/`:
@@ -71,7 +72,7 @@ never expose ComfyUI's own port: whoever reaches that can run anything it can.
   in Easel. ComfyUI keeps copies in its temp folder until it starts again.
 - `gen/state/gen.log`: what went wrong, without prompts. `gen/state/comfyui.log`: ComfyUI's own output, when started
   from here.
-- `gen/state/times.json`: the last 10 durations per model, which the time estimates come from.
+- `gen/state/times.json`: the last 10 durations per model, with and without a reference photo, which the time estimates come from.
 
 `jobs.py` keeps the list and works through it, `comfy.py` talks to ComfyUI, `graphs.py` has one recipe per model with
 its knobs at the top, `server.py` is the web side, and `system.py` asks Windows. What the page and the server say to each

@@ -130,8 +130,8 @@ Easel can fill a selection from a few words, drawn by an image model on this PC.
    Stop the server afterwards.
 
    **Check:** `(Invoke-RestMethod http://127.0.0.1:5010/gen/status).models` lists Z-Image and Qwen.
-2. **Ask user** which model they want. Z-Image adds new things and is free for any use. Qwen changes what is there, and
-   its licence allows non-commercial use only.
+2. **Ask user** which model they want. Z-Image adds new things and is free for any use. Qwen changes what is there and
+   can go by a reference photo, and its licence allows non-commercial use only.
 3. Install [ComfyUI](https://github.com/Comfy-Org/ComfyUI#installing), version 0.37 or newer, if it isn't there. Start it
    once by itself to see that it works, then close it.
 4. **Ask user** before downloading: the files, folders and sizes are in the table in

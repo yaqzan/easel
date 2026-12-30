@@ -19,6 +19,8 @@ export interface Model {
   note: string;
   /** Shown in the empty prompt field: some models want a description, some an order. */
   ask: string;
+  /** It can take a reference photo. */
+  reference: boolean;
   /** False when its files are missing. */
   ready: boolean;
   /** Typical seconds from start to result, measured here: with the model loaded, and from nothing. */
@@ -44,6 +46,8 @@ export interface NewJob {
   mask: string;
   /** PNG, base64: the selection at document size (rect.w x rect.h), grey. Kept for the layer mask; the model never sees it. */
   paste: string;
+  /** PNG, base64: another picture that shows what the missing part looks like, at most Status.maxPixels. Only for a model with `reference`. */
+  reference?: string;
   /** Everything in the picture is selected. */
   whole?: boolean;
   /** Document pixels `picture` covers. */
@@ -57,6 +61,8 @@ export interface Job {
   phase: string;
   prompt: string;
   model: string;
+  /** It was sent with a reference photo. */
+  reference: boolean;
   rect: Rect;
   document: { name: string; width: number; height: number };
   /** Jobs in front of this one. */

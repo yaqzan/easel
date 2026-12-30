@@ -11,12 +11,16 @@ import { hideSeam } from './seam';
 /** The visible picture and the selection at the size the model draws. `selection` covers plan.rect. */
 export function working(doc: Doc, plan: Plan, selection: Pixels): { picture: Pixels; mask: Pixels } {
   const { rect, width, height } = plan, m = toWorking(plan), all = { x: 0, y: 0, w: width, h: height }, px = compositeDoc(doc, rect);
+  const picture = transformImage(TileImage.from(4, rect, onWhite(px)), m, 'lanczos', undefined, rect).read(all);
+  return { picture, mask: smallMask(TileImage.from(1, rect, selection), plan) };
+}
+/** In place: see-through parts turn white. */
+export function onWhite(px: Pixels): Pixels {
   for (let i = 0; i < px.length; i += 4) {
     const a = px[i + 3];
     if (a < 255) { for (let c = i; c < i + 3; c++) px[c] = 255 + (px[c] - 255) * a / 255; px[i + 3] = 255; }
   }
-  const picture = transformImage(TileImage.from(4, rect, px), m, 'lanczos', undefined, rect).read(all);
-  return { picture, mask: smallMask(TileImage.from(1, rect, selection), plan) };
+  return px;
 }
 /** Lanczos would ring: faint selection where there is none. */
 const smallMask = (mask: TileImage, plan: Plan): Pixels => transformImage(mask, toWorking(plan), 'bilinear', undefined, plan.rect).read({ x: 0, y: 0, w: plan.width, h: plan.height });

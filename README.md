@@ -93,8 +93,12 @@ The fill is made in the background by an image model on your own PC, which can t
 Meanwhile the area shimmers, and a note on it says what is happening. When it's ready, "Add as layer" puts it above
 your picture as a normal layer with your selection as its mask. With nothing typed, it removes what is there.
 
+To bring back something that is hidden, like the part of a person behind a wall, select everything that is in the way and
+click "Reference photo" in the bar. Pick another photo that shows what the missing part looks like, then press Fill, with
+or without words. This needs the Qwen model.
+
 It needs Windows, an NVIDIA card, [ComfyUI](https://github.com/Comfy-Org/ComfyUI) with about 14 GB of model files, and
-Easel's small job server. Only the area around your selection is handed over, only to that server on your own PC, and
+Easel's small job server. Only the area around your selection and the reference photo you pick are handed over, only to that server on your own PC, and
 only when you press the button. Without the server, the feature isn't there at all.
 [`gen/README.md`](gen/README.md) has the models, settings and safety.
 

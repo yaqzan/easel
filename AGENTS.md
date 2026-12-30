@@ -57,7 +57,7 @@ gitignored. No machine paths or personal data in tracked files.
   Pass `panels` to `session.preview` when a preview holds stand-in layers.
 - No em-dashes in UI text. Plain words. Don't use Adobe names or marks in the UI.
 - The page must never send image data anywhere: the CSP in `ops/easel.example.caddy` enforces it. The one exception
-  is Fill with a Prompt (`src/features/fill/`), off unless `fill: true`: it hands the area around the selection to
+  is Fill with a Prompt (`src/features/fill/`), off unless `fill: true`: it hands the area around the selection, and a reference photo if picked, to
   `gen/` on its own address. The public site has no `gen/` route and must never get one. Keep the
   gitignored `ops/easel.caddy` in step with the example.
 - Code adapted from elsewhere is credited in `public/licenses.txt` in the same commit.
@@ -67,6 +67,7 @@ gitignored. No machine paths or personal data in tracked files.
 - `src/features/fill/contract.ts` is what the page and `gen/` say to each other: change both sides together.
 - A fill is a job on the server. Nothing in Easel waits for it or is locked by it, and no request is held open.
 - Pixels outside the selection never change: the result is a new layer behind the selection as its mask.
+- A reference photo is an optional second picture, only for models with `reference` in `graphs.py` (Qwen, as `<image2>`), at most 1024 px a side.
 - `seam.ts` hides the edge when a fill is added: it takes back the model's own drift in tone and leaves new content alone.
   Doing nothing beats doing harm there. Its constants fit Z-Image's 16 px of redraw and Qwen's 4 px red line (`graphs.py`).
 - `gen/graphs.py` holds one recipe per model, `gen/README.md` everything else. Test with `py -3.11 -m gen serve --fake 5`

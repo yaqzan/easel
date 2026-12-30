@@ -8,7 +8,7 @@ class Engine:
     loaded: str | None = None  # the model the next fill would find ready
 
     def models(self) -> list[dict]:
-        """id, name, note, ask and ready, in the order the page lists them."""
+        """id, name, note, ask, reference and ready, in the order the page lists them."""
         raise NotImplementedError
 
     def blocked(self) -> str | None:
@@ -29,7 +29,7 @@ class FakeEngine(Engine):
         self.seconds = seconds
 
     def models(self):
-        return [{'id': k, 'name': m['name'], 'note': m['note'], 'ask': m['ask'], 'ready': True} for k, m in MODELS.items()]
+        return [{'id': k, 'name': m['name'], 'note': m['note'], 'ask': m['ask'], 'reference': m.get('reference', False), 'ready': True} for k, m in MODELS.items()]
 
     def run(self, run):
         warm, picture, steps = self.loaded == run.job['model'], run.picture(), 8

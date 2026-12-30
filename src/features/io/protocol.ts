@@ -24,6 +24,8 @@ export interface Jobs {
   release(a: object): void;
   /** What a fill starts from. `selection` covers plan.rect. */
   fillParts(a: { doc: Doc; plan: Plan; selection: Pixels }): Pick<NewJob, 'picture' | 'mask' | 'paste'>;
+  /** A reference photo as NewJob wants it. */
+  fillReference(a: { pixels: Pixels; width: number; height: number }): string;
   /** A finished fill as layer pixels and layer mask, in place. */
   fillLayer(a: { picture: Blob; result: Blob; paste: Blob; rect: Rect }): { image: TileImage; mask: TileImage };
 }

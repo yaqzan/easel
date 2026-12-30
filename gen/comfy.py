@@ -243,7 +243,7 @@ class ComfyEngine(Engine):
         return found[0] if found else None
 
     def models(self):
-        return [{'id': id, 'name': m['name'], 'note': m['note'], 'ask': m['ask'],
+        return [{'id': id, 'name': m['name'], 'note': m['note'], 'ask': m['ask'], 'reference': m.get('reference', False),
                  'ready': all(self._model_file(*f) for f in self.files[id].values())} for id, m in MODELS.items()]
 
     def _look(self) -> None:
@@ -328,11 +328,12 @@ class ComfyEngine(Engine):
     def _submit(self, run, prompt: str) -> None:
         run.phase(LOADING)
         names = [self._upload(f'{prompt}{suffix}.png', data) for suffix, data in (('', run.picture()), ('-mask', run.mask()))]
+        reference = {'reference': self._upload(f'{prompt}-reference.png', run.reference())} if run.job.get('reference') else {}
         run.keep(prompt_id=prompt)  # before sending: a restart in between has to know what to look for
         run.check()
         model = run.job['model']
         graph = MODELS[model]['graph']({role: name for role, (_, name) in self.files[model].items()}, *names, run.job['prompt'],
-                                       *png_size(run.picture()), run.job['seed'], run.job.get('whole', False))
+                                       *png_size(run.picture()), run.job['seed'], run.job.get('whole', False), **reference)
         for left in (2, 1, 0):
             try:
                 self._ask('/prompt', {'prompt': graph, 'prompt_id': prompt, 'client_id': prompt}, timeout=STALL)

@@ -6,6 +6,8 @@ import { modal, ready } from '../../app/tools';
 import { TileImage } from '../../core/tiles';
 import { dragging } from '../../ui/Stage';
 import { ask, lean } from '../io/client';
+import { pickFiles } from '../io/files';
+import { readFlat } from '../io/open';
 import type { Job, NewJob, Status } from './contract';
 import { planFill } from './crop';
 import { withFill } from './pixels';
@@ -89,14 +91,27 @@ function changed(j: Job): void {
 
 /** Which open document a fill came from, so that a rename (Save As) doesn't lose track of it. */
 export const origin = new Map<string, Session['id']>();
+/** A photo to go by. `png` is base64, the way NewJob takes it. */
+export interface Reference { name: string; png: string }
+/** Its longest side. As a square it stays under what the model can take; bigger ones spill out of the card's memory. */
+const REFERENCE_SIDE = 1024;
+/** Let the person pick one. Null when they don't, or when it can't be read, and then says why. */
+export async function pickReference(): Promise<Reference | null> {
+  try {
+    const [p] = await pickFiles(false);
+    if (!p) return null;
+    const { image, width, height } = await readFlat(p.file, { w: REFERENCE_SIDE, h: REFERENCE_SIDE });
+    return { name: p.file.name, png: await ask('fillReference', { pixels: image.read({ x: 0, y: 0, w: width, h: height }), width, height }) };
+  } catch (e) { tell(e); return null; }
+}
 /** Send the selected area of a document as it is now. False, and says why, when that failed. */
-export async function send(s: Session, prompt: string, model: string, limits: Status): Promise<boolean> {
+export async function send(s: Session, prompt: string, model: string, limits: Status, reference: Reference | null): Promise<boolean> {
   const d = s.committed.peek(), sel = d.selection?.bounds();
   if (!sel) return false;
   try {
-    const plan = planFill(d, sel, !!prompt, limits), { rect } = plan;
+    const plan = planFill(d, sel, !!prompt && !reference, limits), { rect } = plan;
     const selection = d.selection!.read(rect), whole = selection.every(v => v === 255), parts = await ask('fillParts', { doc: lean(d), plan, selection });
-    const id = crypto.randomUUID(), path = `jobs/${id}`, job: NewJob = { prompt, model, ...parts, whole, rect, document: { name: s.name.peek(), width: d.width, height: d.height } };
+    const id = crypto.randomUUID(), path = `jobs/${id}`, job: NewJob = { prompt, model, ...parts, ...(reference && { reference: reference.png }), whole, rect, document: { name: s.name.peek(), width: d.width, height: d.height } };
     origin.set(id, s.id);
     // The id is ours, so a second try after a dropped answer can't start the job twice.
     changed(await call<Job>(path, 'PUT', job).catch(async e => { if (!(e instanceof NoAnswer)) throw e; await new Promise(r => setTimeout(r, 1000)); return call<Job>(path, 'PUT', job); }));
@@ -138,7 +153,7 @@ export async function add(j: Job): Promise<void> {
     if (!sessions.peek().includes(s)) return;
     const d = s.committed.peek(), was = j.document;
     s.editMask.value = false;
-    s.commit('Fill with a Prompt', withFill(d, short(j.prompt) || 'Removed', image, mask));
+    s.commit('Fill with a Prompt', withFill(d, j.prompt || j.reference ? short(title(j)) : 'Removed', image, mask));
     added.value = [...added.peek().filter(id => id !== j.id), j.id];
     if (d.width !== was.width || d.height !== was.height) notify(`This fill was made for a picture of ${was.width} x ${was.height} px, and this one is ${d.width} x ${d.height} px. It was added at its old position.`);
   } catch (e) { tell(e); } finally { adding.value = null; }

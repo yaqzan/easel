@@ -34,13 +34,23 @@ def zimage(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, se
     }
 
 
-def qwen(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed: int, whole: bool = False) -> dict:
+def qwen(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed: int, whole: bool = False,
+         reference: str | None = None) -> dict:
     """Qwen-Image 2.1 Turbo. It follows orders and has no mask input, so a red line just outside the selection shows
-    it where; the line lies outside what Easel pastes back. With everything selected (whole) there is no outside, so no line."""
+    it where; the line lies outside what Easel pastes back. With everything selected (whole) there is no outside, so no line.
+    The model knows its pictures as <image1>, the one it changes and whose size it keeps, and <image2>, the reference."""
     line = 4  # pixels
     sigmas = '1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0'  # Turbo's own 8 steps
     words = 'Inside the area outlined in red, {}. Remove the red outline. Keep everything else exactly the same.'
     remove = 'remove what is there together with its shadow, and carry on the surrounding background'
+    what = prompt.rstrip(' .')
+    if reference:
+        what = what or 'take away what is in the way and show the rest of the person or thing behind it, joined without a break to the part that can be seen'
+        order = (f'In <image1>, {"" if whole else "inside the area outlined in red, "}{what}. Use <image2> only as a reference for what the person or thing '
+                 'looks like: the same body, clothes, colours and details. Do not copy its pose, framing or background. Keep the pose, viewpoint, scale and light of <image1>. '
+                 + ('' if whole else 'Remove the red outline. ') + 'Keep everything else in <image1> exactly the same.')
+    else:
+        order = prompt or remove if whole else words.format(what or remove)
     return {
         'unet': node('UNETLoader', unet_name=files['unet'], weight_dtype='default'),
         'clip': node('CLIPLoader', clip_name=files['clip'], type='qwen_image', device='default'),
@@ -56,8 +66,9 @@ def qwen(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed
                       mask=['ring', 0]),
         'cache': node('QwenImage21Cache', model=['unet', 0], device='auto', dtype='default'),
         # resolution 0 keeps the picture at its own size. Safe only because the server refuses big ones.
-        'enc': node('TextEncodeQwenImage21', clip=['clip', 0], vae=['vae', 0], prompt=words.format(prompt.rstrip(' .') or remove) if not whole else prompt or remove,
-                    negative_prompt='', resolution=0, **{'images.image_1': ['lined', 0]}),
+        'enc': node('TextEncodeQwenImage21', clip=['clip', 0], vae=['vae', 0], prompt=order, negative_prompt='', resolution=0,
+                    **{'images.image_1': ['lined', 0]}, **({'images.image_2': ['ref', 0]} if reference else {})),
+        **({'ref': node('LoadImage', image=reference)} if reference else {}),
         'noise': node('RandomNoise', noise_seed=seed),
         'smp': node('KSamplerSelect', sampler_name='euler'),
         'sig': node('ManualSigmas', sigmas=sigmas),
@@ -69,7 +80,8 @@ def qwen(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed
     }
 
 
-# In the order the page lists them. files: what for -> (folders under ComfyUI's models/ it can be in, name).
+# In the order the page lists them. reference: its graph takes a second picture to go by.
+# files: what for -> (folders under ComfyUI's models/ it can be in, name).
 MODELS = {
     'zimage': {
         'name': 'Z-Image', 'graph': zimage,
@@ -83,7 +95,7 @@ MODELS = {
         },
     },
     'qwen': {
-        'name': 'Qwen', 'graph': qwen,
+        'name': 'Qwen', 'graph': qwen, 'reference': True,
         'note': 'Best for changing what is there. Say what to do, like "make the shirt red".',
         'ask': 'What should change? Empty removes it',
         'files': {

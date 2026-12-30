@@ -45,14 +45,14 @@ export function Status() {
 }
 
 function Item({ j }: { j: Job }) {
-  const st = status.value, name = st?.models.find(m => m.id === j.model)?.name ?? j.model, others = st?.models.filter(m => m.ready) ?? [], fresh = waits(j);
+  const st = status.value, name = st?.models.find(m => m.id === j.model)?.name ?? j.model, others = st?.models.filter(m => m.ready && (m.reference || !j.reference)) ?? [], fresh = waits(j);
   const more = (e: MouseEvent) => openMenu(others.map(m => ({ label: `With ${usual(m, st!.loaded)}`, run: () => void again(j, m.id) })), e.currentTarget as Element);
   return (
     <li class={fresh ? 'fresh' : ''}>
       <img src={fileOf(j, j.state === 'done' ? 'result' : 'picture')} alt="" loading="lazy" />
       <div>
         <b title={title(j)}>{title(j)}</b>
-        <p class={j.state === 'failed' ? 'bad' : ''}>{short(j.document.name, 34)}. {name}. {detail(j, now.value)}{j.state === 'done' && (fresh ? '. Not added yet' : '. Added')}</p>
+        <p class={j.state === 'failed' ? 'bad' : ''}>{short(j.document.name, 34)}. {name}{j.reference && ' with a reference photo'}. {detail(j, now.value)}{j.state === 'done' && (fresh ? '. Not added yet' : '. Added')}</p>
         <span class="fill-acts">
           {j.state === 'done' && <Btn primary={fresh} disabled={adding.value != null} onClick={() => void add(j)}>{adding.value === j.id ? 'Adding' : 'Add as layer'}</Btn>}
           {unfinished(j) ? <Btn onClick={() => void cancel(j)}>Cancel</Btn> : <>

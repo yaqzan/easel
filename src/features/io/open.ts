@@ -89,10 +89,13 @@ async function sized(f: Blob): Promise<string> {
   return new XMLSerializer().serializeToString(svg);
 }
 
+/** Any file Easel can open, as one flat picture that fits in `box`. */
+export const readFlat = async (f: File, box: { w: number; h: number }): Promise<OpenedImage> => (await isPsd(f)) ? fixImage(await ask('flattenPsd', { buf: await f.arrayBuffer(), fit: box })) : decode(f, box);
+
 /** One picture as a new layer, shrunk to fit and centred. False if something else was running. */
 export async function placeOne(f: File, s: Session): Promise<boolean> {
   const d = s.committed.peek(), box = { w: d.width, h: d.height };
-  const r = await job(`Placing ${f.name}`, async () => (await isPsd(f)) ? fixImage(await ask('flattenPsd', { buf: await f.arrayBuffer(), fit: box })) : decode(f, box));
+  const r = await job(`Placing ${f.name}`, () => readFlat(f, box));
   if (!r) return false;
   const now = s.committed.peek(), l = rasterLayer(baseOf(f.name), r.image.translate(Math.round((d.width - r.width) / 2), Math.round((d.height - r.height) / 2)));
   s.editMask.value = false;

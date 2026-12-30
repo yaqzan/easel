@@ -51,4 +51,7 @@ disk becomes a download. Hooks cover files only, not the clipboard. Chromium can
   trusts an unsigned file for 24 hours, then asks Microsoft again. On 2026-12-23 it refused `torch_python.dll` from
   17:52 to at least 18:38 and accepted the same file by 21:53, nothing changed here. There is no exemption for one
   file. Event 3118 in the CodeIntegrity log shows whether Microsoft was asked.
+- A reference photo (2026-12-29) was built and compiled but never run with the model: whether Qwen matches the person,
+  joins the body to the visible part, and how much slower a second 1 megapixel picture is on this card. The words it gets
+  are in `qwen()` in `gen/graphs.py`. It gets the wide crop, so the model sees the rest of the person.
 - The picture is drawn at about 1 megapixel whatever the size of the selection, so big areas look soft.

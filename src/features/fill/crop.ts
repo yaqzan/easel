@@ -12,7 +12,7 @@ const SMALLEST = 512, SMALLEST_CLOSE = 128, BEST_PIXELS = 1024 * 1024;
 const CLOSE = 2 / 3;
 
 /** The selection's bounds with enough around them to match light and texture: a close look when the prompt asks for
- *  something, a wide one to carry on what is around it. `sel` has to lie inside the canvas. */
+ *  something, a wide one to carry on what is around it (also with a reference photo: how a person goes on shows in the rest of them). `sel` has to lie inside the canvas. */
 export function planFill(canvas: { width: number; height: number }, sel: Rect, asked: boolean, { maxPixels, multiple }: Limits): Plan {
   const pad = Math.max(Math.max(canvas.width, canvas.height) / 16, (sel.w + sel.h) / 4);
   // Models like squares: the longer side gives up what it takes, but keeps half of its surroundings.

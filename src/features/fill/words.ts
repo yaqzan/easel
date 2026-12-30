@@ -2,7 +2,7 @@ import type { Job, Model } from './contract';
 
 /** What people read about a fill. */
 export const unfinished = (j: Job): boolean => j.state === 'waiting' || j.state === 'working';
-export const title = (j: Job): string => j.prompt || 'Remove';
+export const title = (j: Job): string => j.prompt || (j.reference ? 'Fill in from a photo' : 'Remove');
 export const short = (text: string, most = 60): string => (text.length > most ? `${text.slice(0, most - 3).trimEnd()}...` : text);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
