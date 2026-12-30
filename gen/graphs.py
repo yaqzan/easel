@@ -44,11 +44,15 @@ def qwen(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed
     words = 'Inside the area outlined in red, {}. Remove the red outline. Keep everything else exactly the same.'
     remove = 'remove what is there together with its shadow, and carry on the surrounding background'
     what = prompt.rstrip(' .')
+    # With a reference the selection is what hides something. Shown it, the model takes a wall for part of the scene and keeps
+    # it, and the line is no outline when the selection runs along the picture's edge. So it gets flat green there instead.
+    cover = bool(reference) and not whole
     if reference:
-        what = what or 'take away what is in the way and show the rest of the person or thing behind it, joined without a break to the part that can be seen'
-        order = (f'In <image1>, {"" if whole else "inside the area outlined in red, "}{what}. Use <image2> only as a reference for what the person or thing '
-                 'looks like: the same body, clothes, colours and details. Do not copy its pose, framing or background. Keep the pose, viewpoint, scale and light of <image1>. '
-                 + ('' if whole else 'Remove the red outline. ') + 'Keep everything else in <image1> exactly the same.')
+        what = what or 'the rest of the person or thing that is hidden there, joined without a break to the part that can be seen, with the scene carrying on behind'
+        order = ((f'The flat green area in <image1> hides part of the photo. Replace all of the green with {what}. ' if cover else f'In <image1>, {what}. ')
+                 + '<image2> shows the same person or thing in another photo. Use it only for the shape and proportions of what <image1> does not show. '
+                 'Clothes, pose, viewpoint, scale and light stay those of <image1>. '
+                 + ('Leave no green and no wall or edge where the green was. ' if cover else '') + 'Keep everything else in <image1> exactly the same.')
     else:
         order = prompt or remove if whole else words.format(what or remove)
     return {
@@ -61,13 +65,13 @@ def qwen(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed
         'all': node('ThresholdMask', mask=['msk', 0], value=0.0),
         'big': node('GrowMask', mask=['all', 0], expand=line, tapered_corners=False),
         'ring': node('MaskComposite', destination=['big', 0], source=['all', 0], x=0, y=0, operation='subtract'),
-        'red': node('EmptyImage', width=w, height=h, batch_size=1, color=0xFF0000),
-        'lined': node('ImageCompositeMasked', destination=['img', 0], source=['red', 0], x=0, y=0, resize_source=False,
-                      mask=['ring', 0]),
+        'ink': node('EmptyImage', width=w, height=h, batch_size=1, color=0x00FF00 if cover else 0xFF0000),
+        'marked': node('ImageCompositeMasked', destination=['img', 0], source=['ink', 0], x=0, y=0, resize_source=False,
+                       mask=['all' if cover else 'ring', 0]),
         'cache': node('QwenImage21Cache', model=['unet', 0], device='auto', dtype='default'),
         # resolution 0 keeps the picture at its own size. Safe only because the server refuses big ones.
         'enc': node('TextEncodeQwenImage21', clip=['clip', 0], vae=['vae', 0], prompt=order, negative_prompt='', resolution=0,
-                    **{'images.image_1': ['lined', 0]}, **({'images.image_2': ['ref', 0]} if reference else {})),
+                    **{'images.image_1': ['marked', 0]}, **({'images.image_2': ['ref', 0]} if reference else {})),
         **({'ref': node('LoadImage', image=reference)} if reference else {}),
         'noise': node('RandomNoise', noise_seed=seed),
         'smp': node('KSamplerSelect', sampler_name='euler'),
