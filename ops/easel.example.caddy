@@ -32,5 +32,11 @@ http://:5009 {
 	@live path /embed.js /easel.config.js
 	header @live Cache-Control "private, no-store"
 
+	# file_server adds a trailing slash by redirecting to the path as sent. Browsers read \ as / and drop tabs and
+	# newlines, so /%5cexample.com or /%09/example.com/... would send visitors to another site.
+	# vars_regexp, because path_regexp only sees the path after .. is resolved.
+	@offsite vars_regexp {http.request.uri.path} [\\\x00-\x1f\x7f]
+	respond @offsite 404
+
 	file_server
 }
