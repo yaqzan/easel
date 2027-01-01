@@ -48,8 +48,10 @@ def qwen(files: dict, picture: str, mask: str, prompt: str, w: int, h: int, seed
     # it, and the line is no outline when the selection runs along the picture's edge. So it gets flat green there instead.
     cover = bool(reference) and not whole
     if reference:
-        what = what or 'the rest of the person or thing that is hidden there, joined without a break to the part that can be seen, with the scene carrying on behind'
-        order = ((f'The flat green area in <image1> hides part of the photo. Replace all of the green with {what}. ' if cover else f'In <image1>, {what}. ')
+        rest = 'the rest of the person or thing that is hidden there, joined without a break to the part that can be seen, with the scene carrying on behind'
+        # The words typed can be an order ("make the shirt red") or a thing ("her left arm"), so they get a sentence that fits both.
+        order = ((f'The flat green area in <image1> hides part of the photo. Replace all of the green with {rest}. ' + (f'For that part: {what}. ' if what else '')
+                  if cover else f'In <image1>, {what or "show " + rest}. ')
                  + '<image2> shows the same person or thing in another photo. Use it only for the shape and proportions of what <image1> does not show. '
                  'Clothes, pose, viewpoint, scale and light stay those of <image1>. '
                  + ('Leave no green and no wall or edge where the green was. ' if cover else '') + 'Keep everything else in <image1> exactly the same.')
